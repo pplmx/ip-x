@@ -149,7 +149,9 @@ ip-x route example.com --count 5
   the selected family while keeping raw observations in JSON. System-resolver
   split-horizon misses answered by an explicit resolver do not become
   unclassified anomalies; failures not covered by a specific rule are
-  reported alongside other verdicts instead of being dropped.
+  reported alongside other verdicts instead of being dropped. Certificate
+  diagnostics flag expired/expiring leaves, SAN mismatches, legacy MD2/MD5/SHA-1
+  signatures, and weak RSA/DSA (<2048-bit) or ECDSA (<256-bit) keys.
 - `probe` supports `tcp|tls|http|http2|http3`, sequential attempts per address,
   percentile/jitter/TTFB/status distributions, and `--expect-rate` /
   `--expect-status` gates. `--expect-status` requires every attempted exchange

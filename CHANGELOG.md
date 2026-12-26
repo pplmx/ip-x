@@ -18,6 +18,9 @@ All notable changes are documented here. The format follows
   parsing, hop-limit configuration, and IPv6 loopback coverage.
 - Added TLS certificate serial, signature algorithm, public-key algorithm, and
   key-size metadata to certificate summaries and human/JSON output.
+- Added `certificate_weak_signature` and `certificate_weak_public_key`
+  diagnostic rules for legacy MD2/MD5/SHA-1 signatures and undersized
+  RSA/DSA/ECDSA keys.
 
 ### Changed
 

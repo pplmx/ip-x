@@ -116,6 +116,12 @@ fn certificate_algorithm_names_cover_common_and_unknown_oids() {
     );
     assert_eq!(signature_algorithm_name("1.2.840.10045.4.3.4"), "ecdsa-with-SHA512");
     assert_eq!(signature_algorithm_name("1.3.101.112"), "Ed25519");
+    assert_eq!(
+        signature_algorithm_name("1.2.840.113549.1.1.5"),
+        "sha1WithRSAEncryption"
+    );
+    assert_eq!(signature_algorithm_name("1.2.840.10045.4.1"), "ecdsa-with-SHA1");
+    assert_eq!(signature_algorithm_name("1.2.840.10040.4.3"), "dsa-with-SHA1");
     assert_eq!(signature_algorithm_name("1.2.3.4"), "1.2.3.4");
     assert_eq!(public_key_algorithm_name("1.2.840.113549.1.1.1"), "RSA");
     assert_eq!(public_key_algorithm_name("1.2.840.10045.2.1"), "ECDSA");

@@ -366,6 +366,95 @@ fn certificate_coverage_uses_http_embedded_tls_evidence() {
 }
 
 #[test]
+fn weak_certificate_signature_and_key_are_diagnosed_once() {
+    let dest: std::net::SocketAddr = "192.0.2.1:443".parse().unwrap();
+    let weak_cert = crate::model::CertificateSummary {
+        subject: "CN=example.com".into(),
+        issuer: "CN=Legacy CA".into(),
+        serial_number: Some("01".into()),
+        signature_algorithm: Some("sha1WithRSAEncryption".into()),
+        public_key_algorithm: Some("RSA".into()),
+        public_key_bits: Some(1024),
+        not_before_utc: None,
+        not_after_utc: None,
+        sans: vec!["example.com".into()],
+        ip_sans: Vec::new(),
+    };
+    let tls = TlsObservation {
+        destination: dest,
+        sni: "example.com".into(),
+        success: true,
+        version: Some("TLSv1.2".into()),
+        cipher: None,
+        alpn: None,
+        certificate: Some(weak_cert.clone()),
+        latency_ms: Some(5),
+        failure: None,
+    };
+    let mut http = HttpObservation::base(dest, "example.com", "GET", "/");
+    http.protocol = Some("HTTP/2".into());
+    http.status = Some(200);
+    http.body_bytes = Some(0);
+    http.tls = Some(TlsObservation {
+        destination: dest,
+        sni: "example.com".into(),
+        success: true,
+        version: Some("TLSv1.2".into()),
+        cipher: None,
+        alpn: Some("h2".into()),
+        certificate: Some(weak_cert),
+        latency_ms: Some(5),
+        failure: None,
+    });
+    let out = diagnose(&input(&[], &[], &[tls], &[http], &[]));
+    for rule in ["certificate_weak_signature", "certificate_weak_public_key"] {
+        let matches: Vec<_> = out.iter().filter(|d| d.rule == rule).collect();
+        assert_eq!(
+            matches.len(),
+            1,
+            "{rule} must be emitted once despite HTTP/TLS duplication: {out:?}"
+        );
+        assert_eq!(matches[0].severity, Severity::High, "{rule}");
+        assert_eq!(matches[0].category, DiagnosticCategory::Certificate, "{rule}");
+    }
+    let summary = out.iter().map(|d| d.summary.as_str()).collect::<Vec<_>>().join("; ");
+    assert!(
+        summary.contains("1024-bit") && summary.contains("sha1WithRSAEncryption"),
+        "{summary}"
+    );
+
+    let strong_cert = crate::model::CertificateSummary {
+        subject: "CN=example.com".into(),
+        issuer: "CN=Modern CA".into(),
+        serial_number: Some("02".into()),
+        signature_algorithm: Some("ecdsa-with-SHA256".into()),
+        public_key_algorithm: Some("ECDSA".into()),
+        public_key_bits: Some(256),
+        not_before_utc: None,
+        not_after_utc: None,
+        sans: vec!["example.com".into()],
+        ip_sans: Vec::new(),
+    };
+    let strong_tls = TlsObservation {
+        destination: dest,
+        sni: "example.com".into(),
+        success: true,
+        version: Some("TLSv1.3".into()),
+        cipher: None,
+        alpn: None,
+        certificate: Some(strong_cert),
+        latency_ms: Some(5),
+        failure: None,
+    };
+    let out = diagnose(&input(&[], &[], &[strong_tls], &[], &[]));
+    assert!(
+        out.iter()
+            .all(|d| d.rule != "certificate_weak_signature" && d.rule != "certificate_weak_public_key"),
+        "modern ECDSA-256/SHA-256 certificate must not be flagged: {out:?}"
+    );
+}
+
+#[test]
 fn ptr_failure_alone_does_not_raise_resolution_failure() {
     let dns = [DnsObservation {
         hostname: "192.0.2.1".into(),

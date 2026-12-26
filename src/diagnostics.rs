@@ -38,6 +38,7 @@ pub fn diagnose(input: &DiagnosticInput) -> Vec<Diagnosis> {
     connectivity::family_rules(input, &mut out);
     protocol::tls_layer_rules(input, &mut out);
     protocol::certificate_lifetime_rules(input, &mut out);
+    protocol::certificate_algorithm_rules(input, &mut out);
     protocol::certificate_coverage_rules(input, &mut out);
     protocol::http_layer_rules(input, &mut out);
     protocol::redirect_rules(input, &mut out);

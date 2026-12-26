@@ -513,6 +513,83 @@ pub(super) fn certificate_lifetime_rules(input: &DiagnosticInput, out: &mut Vec<
     }
 }
 
+pub(super) fn certificate_algorithm_rules(input: &DiagnosticInput, out: &mut Vec<Diagnosis>) {
+    let mut reported: Vec<(String, String)> = Vec::new();
+    for t in input.tls.iter().chain(input.http.iter().filter_map(|h| h.tls.as_ref())) {
+        let Some(cert) = t.certificate.as_ref() else { continue };
+        let mut push = |diagnosis: Diagnosis| {
+            let key = (t.sni.clone(), diagnosis.summary.clone());
+            if !reported.contains(&key) {
+                reported.push(key);
+                out.push(diagnosis);
+            }
+        };
+        if let Some(signature) = cert.signature_algorithm.as_deref() {
+            let lower = signature.to_ascii_lowercase();
+            let weak = matches!(
+                lower.as_str(),
+                "md2withrsaencryption"
+                    | "md5withrsaencryption"
+                    | "sha1withrsaencryption"
+                    | "ecdsa-with-sha1"
+                    | "dsa-with-sha1"
+                    | "1.2.840.113549.1.1.2"
+                    | "1.2.840.113549.1.1.4"
+                    | "1.2.840.113549.1.1.5"
+                    | "1.2.840.10045.4.1"
+                    | "1.2.840.10040.4.3"
+            );
+            if weak {
+                push(Diagnosis {
+                    severity: Severity::High,
+                    category: DiagnosticCategory::Certificate,
+                    rule: "certificate_weak_signature",
+                    confidence: Confidence::High,
+                    summary: format!(
+                        "Certificate for {} uses a weak signature algorithm ({signature}, subject {})",
+                        t.sni, cert.subject
+                    ),
+                    evidence: vec![Evidence {
+                        detail: format!("peer certificate signature algorithm is {signature}"),
+                    }],
+                    possible_causes: vec![
+                        "legacy certificate or CA still signing with MD2/MD5/SHA-1".into(),
+                        "client or server not yet migrated to SHA-256+ signatures".into(),
+                    ],
+                });
+            }
+        }
+        let (Some(algorithm), Some(bits)) = (cert.public_key_algorithm.as_deref(), cert.public_key_bits) else {
+            continue;
+        };
+        let lower = algorithm.to_ascii_lowercase();
+        let too_small = match lower.as_str() {
+            "rsa" | "dsa" | "1.2.840.113549.1.1.1" | "1.2.840.10040.4.1" => bits < 2048,
+            "ecdsa" | "1.2.840.10045.2.1" => bits < 256,
+            _ => false,
+        };
+        if too_small {
+            push(Diagnosis {
+                severity: Severity::High,
+                category: DiagnosticCategory::Certificate,
+                rule: "certificate_weak_public_key",
+                confidence: Confidence::High,
+                summary: format!(
+                    "Certificate for {} uses a weak {algorithm} public key ({bits}-bit, subject {})",
+                    t.sni, cert.subject
+                ),
+                evidence: vec![Evidence {
+                    detail: format!("peer certificate public key is {algorithm} with {bits} bits"),
+                }],
+                possible_causes: vec![
+                    "legacy key strength below current guidance (RSA/DSA < 2048, ECDSA < 256)".into(),
+                    "old certificate that should be reissued".into(),
+                ],
+            });
+        }
+    }
+}
+
 pub(super) fn certificate_coverage_rules(input: &DiagnosticInput, out: &mut Vec<Diagnosis>) {
     let mut reported: Vec<String> = Vec::new();
     for t in input.tls.iter().chain(input.http.iter().filter_map(|h| h.tls.as_ref())) {
