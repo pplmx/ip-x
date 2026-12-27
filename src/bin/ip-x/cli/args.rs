@@ -156,6 +156,8 @@ pub(super) fn build_command() -> Command {
                 .arg(doh_arg())
                 .arg(dot_arg())
                 .arg(insecure_arg())
+                .arg(ipv4_arg())
+                .arg(ipv6_arg())
                 .arg(
                     Arg::new("max-hops")
                         .long("max-hops")

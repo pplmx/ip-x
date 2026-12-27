@@ -20,6 +20,8 @@ All notable changes are documented here. The format follows
   `http2`, and `http3` probes with case-insensitive names and exact values.
 - Added `--server`, `--doh`, `--dot`, and `--insecure` target-resolution options
   to `route`, matching the probe and DNS resolver behavior.
+- Added `--ipv4`/`--ipv6` family selection to `route` with explicit scope-empty
+  errors for dual-stack targets.
 - Added Linux IPv6 traceroute support alongside IPv4, including ICMPv6 error
   parsing, hop-limit configuration, and IPv6 loopback coverage.
 - Added TLS certificate serial, signature algorithm, public-key algorithm, and

@@ -61,8 +61,28 @@ pub(super) async fn run_route(sub_m: &ArgMatches, style: Style) -> ExitCode {
         Ok(addrs) => addrs,
         Err(err) => return report_route_error(json, csv, &reported_target, count, &err),
     };
-    let Some(&dest_ip) = addresses.iter().find(|a| a.is_ipv4()).or_else(|| addresses.first()) else {
-        let error = format!("route diagnostics need an IPv4 or IPv6 address for {}", target.host);
+    let ipv4_only = sub_m.get_flag("ipv4");
+    let ipv6_only = sub_m.get_flag("ipv6");
+    let selected = if ipv4_only {
+        addresses.iter().find(|addr| addr.is_ipv4())
+    } else if ipv6_only {
+        addresses.iter().find(|addr| addr.is_ipv6())
+    } else {
+        addresses
+            .iter()
+            .find(|addr| addr.is_ipv4())
+            .or_else(|| addresses.first())
+    };
+    let Some(&dest_ip) = selected else {
+        let error = if (ipv4_only || ipv6_only) && !addresses.is_empty() {
+            let family = if ipv4_only { "IPv4" } else { "IPv6" };
+            format!(
+                "target {} resolves, but the --ipv4/--ipv6 scope leaves no {family} addresses to probe",
+                target.host
+            )
+        } else {
+            format!("route diagnostics need an IPv4 or IPv6 address for {}", target.host)
+        };
         return report_route_error(json, csv, &reported_target, count, &error);
     };
 

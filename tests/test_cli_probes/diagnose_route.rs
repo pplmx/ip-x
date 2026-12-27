@@ -171,6 +171,21 @@ fn route_csv_runtime_failure_emits_an_error_row() {
 }
 
 #[test]
+fn route_cli_family_scope_rejects_wrong_family_before_tracing() {
+    for (target, flag, missing) in [("127.0.0.1", "--ipv6", "IPv6"), ("::1", "--ipv4", "IPv4")] {
+        let assert = cmd()
+            .args(["route", target, flag, "--max-hops", "1", "--timeout", "300", "--json"])
+            .assert()
+            .failure();
+        let text = format!("{}\n{}", stdout(&assert), stderr(&assert));
+        assert!(
+            text.contains(&format!("--ipv4/--ipv6 scope leaves no {missing} addresses to probe")),
+            "route {flag} on {target} must report an empty family scope: {text}"
+        );
+    }
+}
+
+#[test]
 fn route_cli_resolves_target_through_custom_dns_server() {
     let dns_server = local_dns_server(&["127.0.0.1"], &[]);
     let assert = cmd()

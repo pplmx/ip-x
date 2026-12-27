@@ -168,7 +168,8 @@ ip-x route example.com --count 5
   root/CAP_NET_RAW for raw ICMP/ICMPv6 sockets (target port ignored). It resolves
   the target through the system resolver plus repeatable
   `--server`/`--doh`/`--dot` options (`--insecure` skips encrypted-resolver
-  certificate validation). Lost hops
+  certificate validation); `--ipv4`/`--ipv6` select the address family (dual-stack
+  targets prefer IPv4). Lost hops
   are recorded; `--strict` requires no lost hop in any run and a reply from the
   destination address in every run; JSON `reached` is true only when every run
   reached the destination alongside the normalized target host. A silent hop
