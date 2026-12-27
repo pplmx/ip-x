@@ -109,10 +109,12 @@ fn expectation_violation_is_none_when_everything_satisfied() {
         status: Some(StatusSpec::Class(2)),
         contains: Some("ok".into()),
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
     assert!(
-        e.violation(&dest, Some(200), Some("ok"), None, false, false, false, &[])
+        e.violation(&dest, Some(200), Some("ok"), None, false, false, false, &[], None, None)
             .is_none()
     );
 }
@@ -123,10 +125,12 @@ fn expectation_violation_names_status_and_body_reasons() {
         status: Some(StatusSpec::Exact(200)),
         contains: Some("ready".into()),
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
     let reason = e
-        .violation(&dest, Some(503), Some("ok"), None, false, false, false, &[])
+        .violation(&dest, Some(503), Some("ok"), None, false, false, false, &[], None, None)
         .unwrap();
     assert!(
         reason.contains("status 503 (expected 200)") && reason.contains("body missing \"ready\""),
@@ -141,12 +145,27 @@ fn expectation_violation_treats_failed_probe_as_violation() {
         status: Some(StatusSpec::Class(2)),
         contains: None,
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
-    let reason = e.violation(&dest, None, None, None, true, false, false, &[]).unwrap();
+    let reason = e
+        .violation(&dest, None, None, None, true, false, false, &[], None, None)
+        .unwrap();
     assert!(reason.contains("failed to complete"), "{reason}");
     let reason = e
-        .violation(&dest, Some(200), Some("ok"), Some(2), true, true, false, &[])
+        .violation(
+            &dest,
+            Some(200),
+            Some("ok"),
+            Some(2),
+            true,
+            true,
+            false,
+            &[],
+            None,
+            None,
+        )
         .unwrap();
     assert!(reason.contains("local I/O error"), "{reason}");
 }
@@ -157,14 +176,38 @@ fn expectation_violation_with_no_expected_status_only_checks_needle() {
         status: None,
         contains: Some("ok".into()),
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
     assert!(
-        e.violation(&dest, Some(503), Some("it is ok"), None, false, false, false, &[])
-            .is_none()
+        e.violation(
+            &dest,
+            Some(503),
+            Some("it is ok"),
+            None,
+            false,
+            false,
+            false,
+            &[],
+            None,
+            None
+        )
+        .is_none()
     );
     let reason = e
-        .violation(&dest, Some(200), Some("nope"), None, false, false, false, &[])
+        .violation(
+            &dest,
+            Some(200),
+            Some("nope"),
+            None,
+            false,
+            false,
+            false,
+            &[],
+            None,
+            None,
+        )
         .unwrap();
     assert!(reason.contains("body missing \"ok\""), "{reason}");
 }
@@ -176,11 +219,24 @@ fn expectation_violation_checks_response_headers() {
         status: None,
         contains: None,
         headers: vec![("server".into(), Some("fixture".into())), ("x-present".into(), None)],
+        tls_version: None,
+        alpn: None,
     };
     let headers = vec![("Server".into(), "fixture".into()), ("X-Present".into(), "yes".into())];
     assert!(
-        e.violation(&dest, Some(200), Some("ok"), Some(2), false, false, false, &headers)
-            .is_none()
+        e.violation(
+            &dest,
+            Some(200),
+            Some("ok"),
+            Some(2),
+            false,
+            false,
+            false,
+            &headers,
+            None,
+            None
+        )
+        .is_none()
     );
     let reason = e
         .violation(
@@ -192,6 +248,8 @@ fn expectation_violation_checks_response_headers() {
             false,
             false,
             &headers[..1],
+            None,
+            None,
         )
         .unwrap();
     assert!(reason.contains("missing header \"x-present\""), "{reason}");
@@ -205,6 +263,8 @@ fn expectation_violation_checks_response_headers() {
             false,
             false,
             &[("server".into(), "other".into())],
+            None,
+            None,
         )
         .unwrap();
     assert!(
@@ -238,14 +298,88 @@ fn expected_header_specs_accept_names_values_and_reject_bad_input() {
 }
 
 #[test]
+fn expectation_violation_checks_tls_version_and_alpn() {
+    let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
+    let e = Expectation {
+        status: None,
+        contains: None,
+        headers: Vec::new(),
+        tls_version: Some("TLSv1.3".into()),
+        alpn: Some("h2".into()),
+    };
+    assert!(
+        e.violation(
+            &dest,
+            Some(200),
+            Some("ok"),
+            Some(2),
+            false,
+            false,
+            false,
+            &[],
+            Some("TLSv1.3"),
+            Some("h2"),
+        )
+        .is_none()
+    );
+    let reason = e
+        .violation(
+            &dest,
+            Some(200),
+            Some("ok"),
+            Some(2),
+            false,
+            false,
+            false,
+            &[],
+            Some("TLSv1.2"),
+            Some("http/1.1"),
+        )
+        .unwrap();
+    assert!(reason.contains("TLS version TLSv1.2 (expected TLSv1.3)"), "{reason}");
+    assert!(reason.contains("ALPN \"http/1.1\" (expected \"h2\")"), "{reason}");
+    let reason = e
+        .violation(
+            &dest,
+            Some(200),
+            Some("ok"),
+            Some(2),
+            false,
+            false,
+            false,
+            &[],
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(reason.contains("no TLS handshake observed"), "{reason}");
+    assert!(reason.contains("no ALPN negotiated"), "{reason}");
+}
+
+#[test]
+fn expected_tls_version_accepts_aliases_and_rejects_other_values() {
+    assert_eq!(normalize_tls_version("1.2").unwrap(), "TLSv1.2");
+    assert_eq!(normalize_tls_version(" TLSv1.3 ").unwrap(), "TLSv1.3");
+    assert!(
+        normalize_tls_version("1.1")
+            .unwrap_err()
+            .contains("expected 1.2 or 1.3")
+    );
+}
+
+#[test]
 fn expectation_violation_reports_no_status_observed() {
     let e = Expectation {
         status: Some(StatusSpec::Exact(200)),
         contains: None,
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
-    let reason = e.violation(&dest, None, None, None, false, false, false, &[]).unwrap();
+    let reason = e
+        .violation(&dest, None, None, None, false, false, false, &[], None, None)
+        .unwrap();
     assert!(reason.contains("no status observed (expected 200)"), "{reason}");
 }
 
@@ -256,29 +390,64 @@ fn expectation_missing_needle_names_when_the_body_was_larger_than_the_snippet() 
         status: None,
         contains: Some("needle".into()),
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let reason = e
-        .violation(&dest, Some(200), Some("small"), Some(5), false, false, false, &[])
+        .violation(
+            &dest,
+            Some(200),
+            Some("small"),
+            Some(5),
+            false,
+            false,
+            false,
+            &[],
+            None,
+            None,
+        )
         .unwrap();
     assert!(reason.contains("body missing \"needle\""), "{reason}");
     assert!(!reason.contains("beyond the 1 KiB snippet"), "{reason}");
 
     let reason = e
-        .violation(&dest, Some(200), Some("prefix"), Some(2048), false, false, false, &[])
+        .violation(
+            &dest,
+            Some(200),
+            Some("prefix"),
+            Some(2048),
+            false,
+            false,
+            false,
+            &[],
+            None,
+            None,
+        )
         .unwrap();
     assert!(
         reason.contains("the needle may lie beyond the captured body snippet"),
         "a body past the snippet cap must not claim the needle is truly absent: {reason}"
     );
     let reason = e
-        .violation(&dest, Some(200), Some("prefix…"), Some(512), false, false, true, &[])
+        .violation(
+            &dest,
+            Some(200),
+            Some("prefix…"),
+            Some(512),
+            false,
+            false,
+            true,
+            &[],
+            None,
+            None,
+        )
         .unwrap();
     assert!(
         reason.contains("the needle may lie beyond the captured body snippet"),
         "a small capped snippet must carry the caveat: {reason}"
     );
     let reason = e
-        .violation(&dest, Some(200), None, None, false, false, false, &[])
+        .violation(&dest, Some(200), None, None, false, false, false, &[], None, None)
         .unwrap();
     assert!(!reason.contains("beyond the captured body snippet"), "{reason}");
 }
@@ -468,6 +637,8 @@ fn expectation_violation_escapes_hostile_body_snippet() {
         status: None,
         contains: Some("needle".into()),
         headers: Vec::new(),
+        tls_version: None,
+        alpn: None,
     };
     let dest: SocketAddr = "192.0.2.1:443".parse().unwrap();
     let reason = expectation
@@ -480,6 +651,8 @@ fn expectation_violation_escapes_hostile_body_snippet() {
             false,
             false,
             &[],
+            None,
+            None,
         )
         .expect("violation");
     assert!(reason.contains("\\x1b"), "ESC must be escaped: {reason:?}");

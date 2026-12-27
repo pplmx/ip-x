@@ -95,6 +95,43 @@ fn http_cli_expect_header_gates_exit_code() {
 }
 
 #[test]
+fn http_cli_expect_tls_version_and_alpn_gate_exit_code() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let fixture = rt.block_on(FixtureServer::start());
+
+    let (ok, _, stderr) = run_http_probe(
+        &fixture,
+        "http2",
+        &["--expect-tls-version", "1.3", "--expect-alpn", "h2"],
+    );
+    assert!(ok, "TLS 1.3 + h2 expectations should pass: {stderr}");
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http2", &["--expect-alpn", "http/1.1"]);
+    assert!(!ok, "wrong ALPN expectation must fail the run");
+    assert!(
+        stderr.contains("ALPN \"h2\" (expected \"http/1.1\")"),
+        "violation must show negotiated and expected ALPN: {stderr}"
+    );
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http2", &["--expect-tls-version", "1.2"]);
+    assert!(!ok, "wrong TLS version expectation must fail the run");
+    assert!(
+        stderr.contains("TLS version TLSv1.3 (expected TLSv1.2)"),
+        "violation must show negotiated and expected TLS versions: {stderr}"
+    );
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http", &["--expect-tls-version", "1.0"]);
+    assert!(!ok, "unsupported TLS version expectation must fail at parse time");
+    assert!(
+        stderr.contains("invalid --expect-tls-version"),
+        "parse error must explain accepted versions: {stderr}"
+    );
+}
+
+#[test]
 fn http_cli_expect_composes_status_and_contains() {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

@@ -77,6 +77,8 @@ pub(super) fn build_command() -> Command {
                 expect_status_arg(),
                 expect_contains_arg(),
                 expect_header_arg(),
+                expect_tls_version_arg(),
+                expect_alpn_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -121,6 +123,8 @@ pub(super) fn build_command() -> Command {
                 expect_status_arg(),
                 expect_contains_arg(),
                 expect_header_arg(),
+                expect_tls_version_arg(),
+                expect_alpn_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -143,6 +147,8 @@ pub(super) fn build_command() -> Command {
                 expect_status_arg(),
                 expect_contains_arg(),
                 expect_header_arg(),
+                expect_tls_version_arg(),
+                expect_alpn_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -653,6 +659,20 @@ pub(super) fn expect_header_arg() -> Arg {
         .help("assert a response header exists, or equals VALUE (repeatable; names are case-insensitive)")
 }
 
+pub(super) fn expect_tls_version_arg() -> Arg {
+    Arg::new("expect-tls-version")
+        .long("expect-tls-version")
+        .value_name("1.2|1.3")
+        .help("assert the negotiated TLS protocol version")
+}
+
+pub(super) fn expect_alpn_arg() -> Arg {
+    Arg::new("expect-alpn")
+        .long("expect-alpn")
+        .value_name("PROTOCOL")
+        .help("assert the negotiated TLS ALPN protocol")
+}
+
 pub(super) fn expect_contains_arg() -> Arg {
     Arg::new("expect-contains")
         .long("expect-contains")
@@ -742,6 +762,8 @@ pub(super) struct Expectation {
     pub(super) status: Option<StatusSpec>,
     pub(super) contains: Option<String>,
     pub(super) headers: Vec<(String, Option<String>)>,
+    pub(super) tls_version: Option<String>,
+    pub(super) alpn: Option<String>,
 }
 
 impl Expectation {
@@ -756,6 +778,8 @@ impl Expectation {
         local_io_failed: bool,
         body_capped: bool,
         headers: &[(String, String)],
+        tls_version: Option<&str>,
+        alpn: Option<&str>,
     ) -> Option<String> {
         if failed {
             let reason = if local_io_failed {
@@ -787,6 +811,20 @@ impl Expectation {
                 reasons.push(reason);
             }
         }
+        if let Some(expected) = &self.tls_version {
+            match tls_version {
+                Some(actual) if actual.eq_ignore_ascii_case(expected) => {}
+                Some(actual) => reasons.push(format!("TLS version {actual} (expected {expected})")),
+                None => reasons.push(format!("no TLS handshake observed (expected TLS version {expected})")),
+            }
+        }
+        if let Some(expected) = &self.alpn {
+            match alpn {
+                Some(actual) if actual == expected => {}
+                Some(actual) => reasons.push(format!("ALPN {actual:?} (expected {expected:?})")),
+                None => reasons.push(format!("no ALPN negotiated (expected {expected:?})")),
+            }
+        }
         for (name, expected) in &self.headers {
             let values: Vec<&str> = headers
                 .iter()
@@ -809,6 +847,15 @@ impl Expectation {
         } else {
             Some(format!("{destination}: {}", reasons.join(", ")))
         }
+    }
+}
+
+pub(super) fn normalize_tls_version(spec: &str) -> Result<String, String> {
+    let normalized = spec.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "1.2" | "tlsv1.2" => Ok("TLSv1.2".to_string()),
+        "1.3" | "tlsv1.3" => Ok("TLSv1.3".to_string()),
+        _ => Err(format!("invalid --expect-tls-version '{spec}': expected 1.2 or 1.3")),
     }
 }
 
@@ -848,13 +895,26 @@ pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation
             .collect::<Result<Vec<_>, _>>()?,
         None => Vec::new(),
     };
-    if status.is_none() && contains.is_none() && headers.is_empty() {
+    let tls_version = match sub_m.try_get_one::<String>("expect-tls-version").ok().flatten() {
+        Some(spec) => Some(normalize_tls_version(spec)?),
+        None => None,
+    };
+    let alpn = match sub_m.try_get_one::<String>("expect-alpn").ok().flatten() {
+        Some(spec) if spec.is_empty() => {
+            return Err("--expect-alpn cannot be empty".into());
+        }
+        Some(spec) => Some(spec.clone()),
+        None => None,
+    };
+    if status.is_none() && contains.is_none() && headers.is_empty() && tls_version.is_none() && alpn.is_none() {
         Ok(None)
     } else {
         Ok(Some(Expectation {
             status,
             contains,
             headers,
+            tls_version,
+            alpn,
         }))
     }
 }
