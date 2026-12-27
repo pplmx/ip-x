@@ -230,6 +230,7 @@ fn route_cli_runs_or_errors_gracefully_on_ipv4_and_ipv6_loopback() {
             .args([
                 "route",
                 target,
+                "--no-reverse",
                 "--max-hops",
                 "3",
                 "--probes-per-hop",
@@ -245,6 +246,10 @@ fn route_cli_runs_or_errors_gracefully_on_ipv4_and_ipv6_loopback() {
             assert!(
                 text.contains("Traceroute"),
                 "expected traceroute output for {target}: {text}"
+            );
+            assert!(
+                !text.contains("localhost"),
+                "--no-reverse must keep hop addresses numeric: {text}"
             );
         } else {
             assert!(

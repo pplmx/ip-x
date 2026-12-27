@@ -167,6 +167,13 @@ pub(super) fn build_command() -> Command {
                 .arg(ipv4_arg())
                 .arg(ipv6_arg())
                 .arg(
+                    Arg::new("no-reverse")
+                        .long("no-reverse")
+                        .visible_alias("numeric")
+                        .action(ArgAction::SetTrue)
+                        .help("skip reverse DNS lookups for hop addresses"),
+                )
+                .arg(
                     Arg::new("max-hops")
                         .long("max-hops")
                         .value_name("N")

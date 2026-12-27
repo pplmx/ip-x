@@ -113,7 +113,9 @@ pub(super) async fn run_route(sub_m: &ArgMatches, style: Style) -> ExitCode {
         }
     };
 
-    resolve_hop_hostnames(&mut hops, timeout).await;
+    if !sub_m.get_flag("no-reverse") {
+        resolve_hop_hostnames(&mut hops, timeout).await;
+    }
 
     let strict = sub_m.get_flag("strict");
     let reached = single_reached(&hops, dest_ip);
@@ -184,7 +186,9 @@ async fn run_route_repeat(
             }
         };
 
-    resolve_repeat_hostnames(&mut repeat, hostname_timeout).await;
+    if !sub_m.get_flag("no-reverse") {
+        resolve_repeat_hostnames(&mut repeat, hostname_timeout).await;
+    }
 
     let strict = sub_m.get_flag("strict");
     let reached = coverage.runs_reaching_target == count;
