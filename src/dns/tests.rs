@@ -196,11 +196,80 @@ async fn resolves_https_and_svcb_service_binding_records_from_custom_server() {
 }
 
 #[test]
-fn build_query_encodes_https_and_svcb_types() {
-    for (record_type, type_code) in [(DnsRecordType::Https, 65u16), (DnsRecordType::Svcb, 64u16)] {
+fn build_query_encodes_https_svcb_naptr_tlsa_and_sshfp_types() {
+    for (record_type, type_code) in [
+        (DnsRecordType::Https, 65u16),
+        (DnsRecordType::Svcb, 64u16),
+        (DnsRecordType::Naptr, 35u16),
+        (DnsRecordType::Tlsa, 52u16),
+        (DnsRecordType::Sshfp, 44u16),
+    ] {
         let query = build_query("example.com", record_type).unwrap();
         assert_eq!(&query[query.len() - 4..query.len() - 2], &type_code.to_be_bytes());
     }
+}
+
+#[test]
+fn parse_dns_response_decodes_naptr_tlsa_and_sshfp() {
+    // SSHFP: alg 4 (Ed25519), type 2 (SHA-256), twelve bytes of fingerprint.
+    let sshfp = parse_dns_response(
+        &response_with(&[(44, {
+            let mut data = vec![4, 2];
+            data.extend_from_slice(&[0xab; 12]);
+            data
+        })]),
+        DnsRecordType::Sshfp,
+    )
+    .unwrap();
+    assert_eq!(
+        sshfp.records,
+        vec![DnsRecord::Sshfp {
+            algorithm: 4,
+            fingerprint_type: 2,
+            fingerprint: "ab".repeat(12),
+        }]
+    );
+
+    // TLSA: usage 3, selector 1, matching 1, eight bytes of association data.
+    let tlsa = parse_dns_response(
+        &response_with(&[(52, {
+            let mut data = vec![3, 1, 1];
+            data.extend_from_slice(&[0xcd; 8]);
+            data
+        })]),
+        DnsRecordType::Tlsa,
+    )
+    .unwrap();
+    assert_eq!(
+        tlsa.records,
+        vec![DnsRecord::Tlsa {
+            usage: 3,
+            selector: 1,
+            matching: 1,
+            data: "cd".repeat(8),
+        }]
+    );
+
+    let naptr_rdata = {
+        let mut data = vec![0, 100, 0, 10];
+        data.extend_from_slice(&[1, b'u']);
+        data.extend_from_slice(&[7, b'E', b'2', b'U', b'+', b's', b'i', b'p']);
+        data.extend_from_slice(&[5, b'!', b'a', b'!', b'b', b'!']);
+        data.push(0); // replacement root
+        data
+    };
+    let naptr = parse_dns_response(&response_with(&[(35, naptr_rdata)]), DnsRecordType::Naptr).unwrap();
+    assert_eq!(
+        naptr.records,
+        vec![DnsRecord::Naptr {
+            order: 100,
+            preference: 10,
+            flags: "u".into(),
+            service: "E2U+sip".into(),
+            regexp: "!a!b!".into(),
+            replacement: ".".into(),
+        }]
+    );
 }
 
 #[tokio::test]

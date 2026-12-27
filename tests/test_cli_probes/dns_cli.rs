@@ -2,7 +2,7 @@ use crate::common::*;
 
 #[test]
 fn dns_cli_rejects_unusable_record_types_for_ip_literals() {
-    for rt in ["MX", "CNAME", "TXT", "SOA", "HTTPS", "SVCB"] {
+    for rt in ["MX", "CNAME", "TXT", "SOA", "HTTPS", "SVCB", "NAPTR", "TLSA", "SSHFP"] {
         cmd()
             .args(["dns", "127.0.0.1", "--record-type", rt])
             .assert()
@@ -46,6 +46,34 @@ fn dns_cli_queries_https_and_svcb_service_binding_records() {
             out.contains("1 alt.example alpn=h3,h2 port=8443"),
             "{record_type} record missing: {out}"
         );
+    }
+}
+
+#[test]
+fn dns_cli_queries_naptr_tlsa_and_sshfp_records() {
+    let server = extended_record_dns_server();
+    for (record_type, expected) in [
+        ("NAPTR", "100 10 \"u\" \"E2U+sip\" \"!a!b!\" ."),
+        ("TLSA", "3 1 1 cdcdcdcdcdcdcdcd"),
+        ("SSHFP", "4 2 abababababababababababab"),
+    ] {
+        let out = stdout(
+            &cmd()
+                .args([
+                    "dns",
+                    "host.example",
+                    "--server",
+                    &server.to_string(),
+                    "--record-type",
+                    record_type,
+                    "--timeout",
+                    "1200",
+                ])
+                .assert()
+                .success(),
+        );
+        assert!(out.contains(record_type), "{record_type} label missing: {out}");
+        assert!(out.contains(expected), "{record_type} record missing: {out}");
     }
 }
 
@@ -382,7 +410,7 @@ fn dns_cli_record_type_selects_a_single_record_type() {
         "--record-type CNAME must not show A: {out}"
     );
 
-    for rt in ["CAA", "SRV"] {
+    for rt in ["CAA", "SRV", "NAPTR", "TLSA", "SSHFP"] {
         let out = stdout(
             &cmd()
                 .args([

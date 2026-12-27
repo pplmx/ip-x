@@ -64,6 +64,56 @@ fn service_binding_record_types_and_values_are_supported() {
 }
 
 #[test]
+fn naptr_tlsa_and_sshfp_records_parse_and_render() {
+    for (text, expected) in [
+        ("naptr", DnsRecordType::Naptr),
+        ("TLSA", DnsRecordType::Tlsa),
+        ("sshfp", DnsRecordType::Sshfp),
+    ] {
+        assert_eq!(text.parse::<DnsRecordType>().unwrap(), expected);
+        assert_eq!(expected.to_string(), text.to_ascii_uppercase());
+    }
+    let naptr = DnsRecord::Naptr {
+        order: 100,
+        preference: 10,
+        flags: "u".into(),
+        service: "E2U+sip".into(),
+        regexp: "!^.*$!sip:info@example.com!".into(),
+        replacement: ".".into(),
+    };
+    assert_eq!(
+        naptr.to_string(),
+        "100 10 \"u\" \"E2U+sip\" \"!^.*$!sip:info@example.com!\" ."
+    );
+    let quoted = DnsRecord::Naptr {
+        order: 100,
+        preference: 10,
+        flags: "a\"b\\c".into(),
+        service: "E2U+sip".into(),
+        regexp: "!^.*$!sip:info@example.com!".into(),
+        replacement: ".".into(),
+    };
+    assert_eq!(
+        quoted.to_string(),
+        "100 10 \"a\\\"b\\\\c\" \"E2U+sip\" \"!^.*$!sip:info@example.com!\" ."
+    );
+    let tlsa = DnsRecord::Tlsa {
+        usage: 3,
+        selector: 1,
+        matching: 1,
+        data: "abcd".into(),
+    };
+    assert_eq!(tlsa.to_string(), "3 1 1 abcd");
+    assert_eq!(serde_json::to_string(&tlsa).unwrap(), "\"3 1 1 abcd\"");
+    let sshfp = DnsRecord::Sshfp {
+        algorithm: 4,
+        fingerprint_type: 2,
+        fingerprint: "ffee".into(),
+    };
+    assert_eq!(sshfp.to_string(), "4 2 ffee");
+}
+
+#[test]
 fn dns_record_display_escapes_bidi_format_characters() {
     let evil = DnsRecord::Cname("safe\u{202e}txt.example".into());
     assert_eq!(evil.to_string(), "safe\\u{202e}txt.example");

@@ -119,6 +119,13 @@ pub ip_x::model::dns::DnsRecord::Cname(alloc::string::String)
 pub ip_x::model::dns::DnsRecord::Mx
 pub ip_x::model::dns::DnsRecord::Mx::exchange: alloc::string::String
 pub ip_x::model::dns::DnsRecord::Mx::preference: u16
+pub ip_x::model::dns::DnsRecord::Naptr
+pub ip_x::model::dns::DnsRecord::Naptr::flags: alloc::string::String
+pub ip_x::model::dns::DnsRecord::Naptr::order: u16
+pub ip_x::model::dns::DnsRecord::Naptr::preference: u16
+pub ip_x::model::dns::DnsRecord::Naptr::regexp: alloc::string::String
+pub ip_x::model::dns::DnsRecord::Naptr::replacement: alloc::string::String
+pub ip_x::model::dns::DnsRecord::Naptr::service: alloc::string::String
 pub ip_x::model::dns::DnsRecord::Ns(alloc::string::String)
 pub ip_x::model::dns::DnsRecord::Ptr(alloc::string::String)
 pub ip_x::model::dns::DnsRecord::Soa(alloc::string::String)
@@ -127,10 +134,19 @@ pub ip_x::model::dns::DnsRecord::Srv::port: u16
 pub ip_x::model::dns::DnsRecord::Srv::priority: u16
 pub ip_x::model::dns::DnsRecord::Srv::target: alloc::string::String
 pub ip_x::model::dns::DnsRecord::Srv::weight: u16
+pub ip_x::model::dns::DnsRecord::Sshfp
+pub ip_x::model::dns::DnsRecord::Sshfp::algorithm: u8
+pub ip_x::model::dns::DnsRecord::Sshfp::fingerprint: alloc::string::String
+pub ip_x::model::dns::DnsRecord::Sshfp::fingerprint_type: u8
 pub ip_x::model::dns::DnsRecord::Svc
 pub ip_x::model::dns::DnsRecord::Svc::params: alloc::string::String
 pub ip_x::model::dns::DnsRecord::Svc::priority: u16
 pub ip_x::model::dns::DnsRecord::Svc::target: alloc::string::String
+pub ip_x::model::dns::DnsRecord::Tlsa
+pub ip_x::model::dns::DnsRecord::Tlsa::data: alloc::string::String
+pub ip_x::model::dns::DnsRecord::Tlsa::matching: u8
+pub ip_x::model::dns::DnsRecord::Tlsa::selector: u8
+pub ip_x::model::dns::DnsRecord::Tlsa::usage: u8
 pub ip_x::model::dns::DnsRecord::Txt(alloc::string::String)
 impl ip_x::model::dns::DnsRecord
 pub const fn ip_x::model::dns::DnsRecord::address(&self) -> core::option::Option<core::net::ip_addr::IpAddr>
@@ -145,11 +161,14 @@ pub ip_x::model::dns::DnsRecordType::Caa
 pub ip_x::model::dns::DnsRecordType::Cname
 pub ip_x::model::dns::DnsRecordType::Https
 pub ip_x::model::dns::DnsRecordType::Mx
+pub ip_x::model::dns::DnsRecordType::Naptr
 pub ip_x::model::dns::DnsRecordType::Ns
 pub ip_x::model::dns::DnsRecordType::Ptr
 pub ip_x::model::dns::DnsRecordType::Soa
 pub ip_x::model::dns::DnsRecordType::Srv
+pub ip_x::model::dns::DnsRecordType::Sshfp
 pub ip_x::model::dns::DnsRecordType::Svcb
+pub ip_x::model::dns::DnsRecordType::Tlsa
 pub ip_x::model::dns::DnsRecordType::Txt
 impl core::fmt::Display for ip_x::model::dns::DnsRecordType
 pub fn ip_x::model::dns::DnsRecordType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -301,6 +320,13 @@ pub ip_x::model::DnsRecord::Cname(alloc::string::String)
 pub ip_x::model::DnsRecord::Mx
 pub ip_x::model::DnsRecord::Mx::exchange: alloc::string::String
 pub ip_x::model::DnsRecord::Mx::preference: u16
+pub ip_x::model::DnsRecord::Naptr
+pub ip_x::model::DnsRecord::Naptr::flags: alloc::string::String
+pub ip_x::model::DnsRecord::Naptr::order: u16
+pub ip_x::model::DnsRecord::Naptr::preference: u16
+pub ip_x::model::DnsRecord::Naptr::regexp: alloc::string::String
+pub ip_x::model::DnsRecord::Naptr::replacement: alloc::string::String
+pub ip_x::model::DnsRecord::Naptr::service: alloc::string::String
 pub ip_x::model::DnsRecord::Ns(alloc::string::String)
 pub ip_x::model::DnsRecord::Ptr(alloc::string::String)
 pub ip_x::model::DnsRecord::Soa(alloc::string::String)
@@ -309,10 +335,19 @@ pub ip_x::model::DnsRecord::Srv::port: u16
 pub ip_x::model::DnsRecord::Srv::priority: u16
 pub ip_x::model::DnsRecord::Srv::target: alloc::string::String
 pub ip_x::model::DnsRecord::Srv::weight: u16
+pub ip_x::model::DnsRecord::Sshfp
+pub ip_x::model::DnsRecord::Sshfp::algorithm: u8
+pub ip_x::model::DnsRecord::Sshfp::fingerprint: alloc::string::String
+pub ip_x::model::DnsRecord::Sshfp::fingerprint_type: u8
 pub ip_x::model::DnsRecord::Svc
 pub ip_x::model::DnsRecord::Svc::params: alloc::string::String
 pub ip_x::model::DnsRecord::Svc::priority: u16
 pub ip_x::model::DnsRecord::Svc::target: alloc::string::String
+pub ip_x::model::DnsRecord::Tlsa
+pub ip_x::model::DnsRecord::Tlsa::data: alloc::string::String
+pub ip_x::model::DnsRecord::Tlsa::matching: u8
+pub ip_x::model::DnsRecord::Tlsa::selector: u8
+pub ip_x::model::DnsRecord::Tlsa::usage: u8
 pub ip_x::model::DnsRecord::Txt(alloc::string::String)
 impl ip_x::model::dns::DnsRecord
 pub const fn ip_x::model::dns::DnsRecord::address(&self) -> core::option::Option<core::net::ip_addr::IpAddr>
@@ -327,11 +362,14 @@ pub ip_x::model::DnsRecordType::Caa
 pub ip_x::model::DnsRecordType::Cname
 pub ip_x::model::DnsRecordType::Https
 pub ip_x::model::DnsRecordType::Mx
+pub ip_x::model::DnsRecordType::Naptr
 pub ip_x::model::DnsRecordType::Ns
 pub ip_x::model::DnsRecordType::Ptr
 pub ip_x::model::DnsRecordType::Soa
 pub ip_x::model::DnsRecordType::Srv
+pub ip_x::model::DnsRecordType::Sshfp
 pub ip_x::model::DnsRecordType::Svcb
+pub ip_x::model::DnsRecordType::Tlsa
 pub ip_x::model::DnsRecordType::Txt
 impl core::fmt::Display for ip_x::model::dns::DnsRecordType
 pub fn ip_x::model::dns::DnsRecordType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -634,6 +672,13 @@ pub ip_x::DnsRecord::Cname(alloc::string::String)
 pub ip_x::DnsRecord::Mx
 pub ip_x::DnsRecord::Mx::exchange: alloc::string::String
 pub ip_x::DnsRecord::Mx::preference: u16
+pub ip_x::DnsRecord::Naptr
+pub ip_x::DnsRecord::Naptr::flags: alloc::string::String
+pub ip_x::DnsRecord::Naptr::order: u16
+pub ip_x::DnsRecord::Naptr::preference: u16
+pub ip_x::DnsRecord::Naptr::regexp: alloc::string::String
+pub ip_x::DnsRecord::Naptr::replacement: alloc::string::String
+pub ip_x::DnsRecord::Naptr::service: alloc::string::String
 pub ip_x::DnsRecord::Ns(alloc::string::String)
 pub ip_x::DnsRecord::Ptr(alloc::string::String)
 pub ip_x::DnsRecord::Soa(alloc::string::String)
@@ -642,10 +687,19 @@ pub ip_x::DnsRecord::Srv::port: u16
 pub ip_x::DnsRecord::Srv::priority: u16
 pub ip_x::DnsRecord::Srv::target: alloc::string::String
 pub ip_x::DnsRecord::Srv::weight: u16
+pub ip_x::DnsRecord::Sshfp
+pub ip_x::DnsRecord::Sshfp::algorithm: u8
+pub ip_x::DnsRecord::Sshfp::fingerprint: alloc::string::String
+pub ip_x::DnsRecord::Sshfp::fingerprint_type: u8
 pub ip_x::DnsRecord::Svc
 pub ip_x::DnsRecord::Svc::params: alloc::string::String
 pub ip_x::DnsRecord::Svc::priority: u16
 pub ip_x::DnsRecord::Svc::target: alloc::string::String
+pub ip_x::DnsRecord::Tlsa
+pub ip_x::DnsRecord::Tlsa::data: alloc::string::String
+pub ip_x::DnsRecord::Tlsa::matching: u8
+pub ip_x::DnsRecord::Tlsa::selector: u8
+pub ip_x::DnsRecord::Tlsa::usage: u8
 pub ip_x::DnsRecord::Txt(alloc::string::String)
 impl ip_x::model::dns::DnsRecord
 pub const fn ip_x::model::dns::DnsRecord::address(&self) -> core::option::Option<core::net::ip_addr::IpAddr>
@@ -660,11 +714,14 @@ pub ip_x::DnsRecordType::Caa
 pub ip_x::DnsRecordType::Cname
 pub ip_x::DnsRecordType::Https
 pub ip_x::DnsRecordType::Mx
+pub ip_x::DnsRecordType::Naptr
 pub ip_x::DnsRecordType::Ns
 pub ip_x::DnsRecordType::Ptr
 pub ip_x::DnsRecordType::Soa
 pub ip_x::DnsRecordType::Srv
+pub ip_x::DnsRecordType::Sshfp
 pub ip_x::DnsRecordType::Svcb
+pub ip_x::DnsRecordType::Tlsa
 pub ip_x::DnsRecordType::Txt
 impl core::fmt::Display for ip_x::model::dns::DnsRecordType
 pub fn ip_x::model::dns::DnsRecordType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

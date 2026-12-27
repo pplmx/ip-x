@@ -181,6 +181,60 @@ fn render_dns_shows_service_binding_records() {
 }
 
 #[test]
+fn render_dns_shows_naptr_tlsa_and_sshfp() {
+    let naptr = DnsObservation {
+        hostname: "example.com".into(),
+        resolver: ResolverKind::System,
+        record_type: DnsRecordType::Naptr,
+        ttl: Some(300),
+        records: vec![DnsRecord::Naptr {
+            order: 100,
+            preference: 10,
+            flags: "u".into(),
+            service: "E2U+sip".into(),
+            regexp: "!^.*$!sip:info@example.com!".into(),
+            replacement: ".".into(),
+        }],
+        latency_ms: Some(4),
+        error: None,
+    };
+    let tlsa = DnsObservation {
+        hostname: "_443._tcp.example.com".into(),
+        resolver: ResolverKind::System,
+        record_type: DnsRecordType::Tlsa,
+        ttl: Some(300),
+        records: vec![DnsRecord::Tlsa {
+            usage: 3,
+            selector: 1,
+            matching: 1,
+            data: "abcd".into(),
+        }],
+        latency_ms: Some(4),
+        error: None,
+    };
+    let sshfp = DnsObservation {
+        hostname: "host.example.com".into(),
+        resolver: ResolverKind::System,
+        record_type: DnsRecordType::Sshfp,
+        ttl: Some(300),
+        records: vec![DnsRecord::Sshfp {
+            algorithm: 4,
+            fingerprint_type: 2,
+            fingerprint: "ffee".into(),
+        }],
+        latency_ms: Some(4),
+        error: None,
+    };
+    let out = render_dns(&Style::plain(), "host.example.com", &[naptr, tlsa, sshfp]);
+    assert!(out.contains("NAPTR"), "{out}");
+    assert!(out.contains("100 10 \"u\" \"E2U+sip\""), "{out}");
+    assert!(out.contains("TLSA"), "{out}");
+    assert!(out.contains("3 1 1 abcd"), "{out}");
+    assert!(out.contains("SSHFP"), "{out}");
+    assert!(out.contains("4 2 ffee"), "{out}");
+}
+
+#[test]
 fn render_dns_shows_caa_and_srv() {
     let caa = DnsObservation {
         hostname: "example.com".into(),

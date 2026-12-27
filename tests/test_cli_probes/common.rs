@@ -215,8 +215,27 @@ pub fn response(query: &[u8], ipv4: &[IpAddr], ipv6: &[IpAddr]) -> Option<Vec<u8
     Some(out)
 }
 
-fn service_binding_response(query: &[u8]) -> Option<Vec<u8>> {
+fn single_answer_response(query: &[u8], rdata: &[u8]) -> Option<Vec<u8>> {
     let (id, qdcount, question, qtype) = split_query(query)?;
+    let mut out = Vec::with_capacity(128);
+    out.extend_from_slice(&id);
+    out.extend_from_slice(&0x8180u16.to_be_bytes());
+    out.extend_from_slice(&qdcount.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    out.extend_from_slice(question);
+    out.extend_from_slice(&[0xC0, 0x0C]);
+    out.extend_from_slice(&qtype.to_be_bytes());
+    out.extend_from_slice(&[0, 1]);
+    out.extend_from_slice(&60u32.to_be_bytes());
+    let rdlen = u16::try_from(rdata.len()).expect("short answer data");
+    out.extend_from_slice(&rdlen.to_be_bytes());
+    out.extend_from_slice(rdata);
+    Some(out)
+}
+
+fn service_binding_response(query: &[u8]) -> Option<Vec<u8>> {
+    let (_, _, _, qtype) = split_query(query)?;
     if !matches!(qtype, 64 | 65) {
         return response(query, &[], &[]);
     }
@@ -229,22 +248,47 @@ fn service_binding_response(query: &[u8]) -> Option<Vec<u8>> {
     rdata.extend_from_slice(&[0, 1, 0, 6, 2, b'h', b'3', 2, b'h', b'2']); // alpn=h3,h2
     rdata.extend_from_slice(&[0, 3, 0, 2]);
     rdata.extend_from_slice(&8443u16.to_be_bytes()); // port=8443
+    single_answer_response(query, &rdata)
+}
 
-    let mut out = Vec::with_capacity(128);
-    out.extend_from_slice(&id);
-    out.extend_from_slice(&0x8180u16.to_be_bytes());
-    out.extend_from_slice(&qdcount.to_be_bytes());
-    out.extend_from_slice(&1u16.to_be_bytes());
-    out.extend_from_slice(&[0, 0, 0, 0]);
-    out.extend_from_slice(question);
-    out.extend_from_slice(&[0xC0, 0x0C]);
-    out.extend_from_slice(&qtype.to_be_bytes());
-    out.extend_from_slice(&[0, 1]);
-    out.extend_from_slice(&60u32.to_be_bytes());
-    let rdlen = u16::try_from(rdata.len()).expect("short service binding data");
-    out.extend_from_slice(&rdlen.to_be_bytes());
-    out.extend_from_slice(&rdata);
-    Some(out)
+/// A local DNS server answering NAPTR/TLSA/SSHFP queries with deterministic records.
+pub fn extended_record_dns_server() -> SocketAddr {
+    let sock = UdpSocket::bind("127.0.0.1:0").expect("bind dns server");
+    let addr = sock.local_addr().expect("dns server address");
+    thread::spawn(move || {
+        let mut buf = [0u8; 512];
+        while let Ok((n, peer)) = sock.recv_from(&mut buf) {
+            let query = &buf[..n];
+            let Some((_, _, _, qtype)) = split_query(query) else {
+                continue;
+            };
+            let result = match qtype {
+                35 => {
+                    let mut rdata = vec![0, 100, 0, 10];
+                    rdata.extend_from_slice(&[1, b'u']);
+                    rdata.extend_from_slice(&[7, b'E', b'2', b'U', b'+', b's', b'i', b'p']);
+                    rdata.extend_from_slice(&[5, b'!', b'a', b'!', b'b', b'!']);
+                    rdata.push(0);
+                    single_answer_response(query, &rdata)
+                }
+                44 => {
+                    let mut rdata = vec![4, 2];
+                    rdata.extend_from_slice(&[0xab; 12]);
+                    single_answer_response(query, &rdata)
+                }
+                52 => {
+                    let mut rdata = vec![3, 1, 1];
+                    rdata.extend_from_slice(&[0xcd; 8]);
+                    single_answer_response(query, &rdata)
+                }
+                _ => response(query, &[], &[]),
+            };
+            if let Some(resp) = result {
+                let _ = sock.send_to(&resp, peer);
+            }
+        }
+    });
+    addr
 }
 
 /// A local DNS server answering HTTPS/SVCB queries with a deterministic RFC

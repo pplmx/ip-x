@@ -948,6 +948,9 @@ pub(super) const fn proto_record_type(record_type: DnsRecordType) -> RecordType 
         DnsRecordType::Srv => RecordType::SRV,
         DnsRecordType::Https => RecordType::HTTPS,
         DnsRecordType::Svcb => RecordType::SVCB,
+        DnsRecordType::Naptr => RecordType::NAPTR,
+        DnsRecordType::Tlsa => RecordType::TLSA,
+        DnsRecordType::Sshfp => RecordType::SSHFP,
         DnsRecordType::Ptr => RecordType::PTR,
     }
 }
@@ -1040,8 +1043,37 @@ pub(super) fn record_from_rdata(record_type: DnsRecordType, rdata: &RData) -> Op
         }),
         (DnsRecordType::Https, RData::HTTPS(https)) => Some(service_binding_record(&https.0)),
         (DnsRecordType::Svcb, RData::SVCB(svcb)) => Some(service_binding_record(svcb)),
+        (DnsRecordType::Naptr, RData::NAPTR(naptr)) => Some(DnsRecord::Naptr {
+            order: naptr.order,
+            preference: naptr.preference,
+            flags: String::from_utf8_lossy(&naptr.flags).into_owned(),
+            service: String::from_utf8_lossy(&naptr.services).into_owned(),
+            regexp: String::from_utf8_lossy(&naptr.regexp).into_owned(),
+            replacement: name_text(&naptr.replacement),
+        }),
+        (DnsRecordType::Tlsa, RData::TLSA(tlsa)) => Some(DnsRecord::Tlsa {
+            usage: u8::from(tlsa.cert_usage),
+            selector: u8::from(tlsa.selector),
+            matching: u8::from(tlsa.matching),
+            data: hex_encode(&tlsa.cert_data),
+        }),
+        (DnsRecordType::Sshfp, RData::SSHFP(sshfp)) => Some(DnsRecord::Sshfp {
+            algorithm: u8::from(sshfp.algorithm),
+            fingerprint_type: u8::from(sshfp.fingerprint_type),
+            fingerprint: hex_encode(&sshfp.fingerprint),
+        }),
         _ => None,
     }
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(char::from(HEX[usize::from(byte >> 4)]));
+        out.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    out
 }
 
 fn service_binding_record(svcb: &hickory_resolver::proto::rr::rdata::SVCB) -> DnsRecord {

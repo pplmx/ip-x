@@ -63,6 +63,12 @@ pub enum DnsRecordType {
     Https,
     /// Service binding (SVCB), RFC 9460.
     Svcb,
+    /// Naming Authority Pointer (NAPTR), RFC 2915.
+    Naptr,
+    /// DANE TLSA certificate association.
+    Tlsa,
+    /// SSH host key fingerprint (SSHFP), RFC 4255.
+    Sshfp,
     /// Reverse-lookup (PTR) pointer record.
     Ptr,
 }
@@ -83,9 +89,12 @@ impl std::str::FromStr for DnsRecordType {
             "SRV" => Ok(Self::Srv),
             "HTTPS" => Ok(Self::Https),
             "SVCB" => Ok(Self::Svcb),
+            "NAPTR" => Ok(Self::Naptr),
+            "TLSA" => Ok(Self::Tlsa),
+            "SSHFP" => Ok(Self::Sshfp),
             "PTR" => Ok(Self::Ptr),
             _ => Err(format!(
-                "unsupported record type {s:?} (try A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, HTTPS, SVCB or PTR)"
+                "unsupported record type {s:?} (try A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, HTTPS, SVCB, NAPTR, TLSA, SSHFP or PTR)"
             )),
         }
     }
@@ -105,6 +114,9 @@ impl std::fmt::Display for DnsRecordType {
             Self::Srv => "SRV",
             Self::Https => "HTTPS",
             Self::Svcb => "SVCB",
+            Self::Naptr => "NAPTR",
+            Self::Tlsa => "TLSA",
+            Self::Sshfp => "SSHFP",
             Self::Ptr => "PTR",
         })
     }
@@ -162,6 +174,44 @@ pub enum DnsRecord {
         target: String,
         /// Whitespace-separated `SvcParams`, empty when absent.
         params: String,
+    },
+    /// Naming Authority Pointer (NAPTR): order, preference, flags, service,
+    /// regexp and replacement hostname.
+    Naptr {
+        /// Order value; lower values are processed first.
+        order: u16,
+        /// Preference among records with the same order.
+        preference: u16,
+        /// NAPTR flags.
+        flags: String,
+        /// NAPTR service field.
+        service: String,
+        /// NAPTR regexp field.
+        regexp: String,
+        /// Replacement hostname (`.` for none).
+        replacement: String,
+    },
+    /// DANE certificate association (TLSA): usage, selector, matching type,
+    /// and lowercase hex certificate data.
+    Tlsa {
+        /// Certificate usage.
+        usage: u8,
+        /// Selector.
+        selector: u8,
+        /// Matching type.
+        matching: u8,
+        /// Certificate association data in lowercase hex.
+        data: String,
+    },
+    /// SSH host key fingerprint (SSHFP): algorithm, fingerprint type, and
+    /// lowercase hex fingerprint.
+    Sshfp {
+        /// Public key algorithm number.
+        algorithm: u8,
+        /// Fingerprint type number.
+        fingerprint_type: u8,
+        /// Fingerprint in lowercase hex.
+        fingerprint: String,
     },
     /// Reverse-lookup pointer (PTR): the hostname mapped to the queried
     /// address (used for reverse DNS).
@@ -225,8 +275,52 @@ impl std::fmt::Display for DnsRecord {
                     write!(f, "{priority} {} {}", esc_present(target), esc_present(params))
                 }
             }
+            Self::Naptr {
+                order,
+                preference,
+                flags,
+                service,
+                regexp,
+                replacement,
+            } => write!(
+                f,
+                "{order} {preference} \"{}\" \"{}\" \"{}\" {}",
+                esc_quoted(flags),
+                esc_quoted(service),
+                esc_quoted(regexp),
+                esc_present(replacement)
+            ),
+            Self::Tlsa {
+                usage,
+                selector,
+                matching,
+                data,
+            } => write!(f, "{usage} {selector} {matching} {}", esc_present(data)),
+            Self::Sshfp {
+                algorithm,
+                fingerprint_type,
+                fingerprint,
+            } => write!(f, "{algorithm} {fingerprint_type} {}", esc_present(fingerprint)),
         }
     }
+}
+
+fn esc_quoted(s: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        if ch == '\\' || ch == '"' {
+            out.push('\\');
+            out.push(ch);
+        } else if ch.is_control() {
+            let _ = write!(out, "\\{:03o}", ch as u32);
+        } else if crate::text::is_unsafe_format_char(ch) {
+            let _ = write!(out, "\\u{{{:x}}}", u32::from(ch));
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 impl serde::Serialize for DnsRecord {
