@@ -1,4 +1,4 @@
-use ip_x::model::{FailureCount, LatencySummary};
+use ip_x::model::{CertificateSummary, FailureCount, LatencySummary};
 
 pub(super) const JSON_SCHEMA_VERSION: u32 = 1;
 
@@ -69,6 +69,25 @@ pub(super) fn print_stdout(s: &str) -> bool {
 
 pub(super) fn opt_u64(value: Option<u64>) -> String {
     value.map_or_else(String::new, |n| n.to_string())
+}
+
+/// Append the certificate metadata columns shared by TLS and HTTP CSV rows.
+pub(super) fn push_csv_cert_metadata(out: &mut String, cert: Option<&CertificateSummary>) {
+    let values = [
+        cert.and_then(|c| c.serial_number.as_deref()).unwrap_or(""),
+        cert.and_then(|c| c.signature_algorithm.as_deref()).unwrap_or(""),
+        cert.and_then(|c| c.public_key_algorithm.as_deref()).unwrap_or(""),
+    ];
+    for value in values {
+        out.push(',');
+        out.push_str(&csv_field(value));
+    }
+    out.push(',');
+    out.push_str(&csv_field(
+        &cert
+            .and_then(|c| c.public_key_bits)
+            .map_or_default(|bits| bits.to_string()),
+    ));
 }
 
 /// Append the trailing `error` column to a rendered observation row.

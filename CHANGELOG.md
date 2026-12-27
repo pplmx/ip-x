@@ -19,7 +19,8 @@ All notable changes are documented here. The format follows
 - Added Linux IPv6 traceroute support alongside IPv4, including ICMPv6 error
   parsing, hop-limit configuration, and IPv6 loopback coverage.
 - Added TLS certificate serial, signature algorithm, public-key algorithm, and
-  key-size metadata to certificate summaries and human/JSON output.
+  key-size metadata to certificate summaries, human/JSON output, and TLS/HTTP
+  CSV columns.
 - Added `certificate_weak_signature` and `certificate_weak_public_key`
   diagnostic rules for legacy MD2/MD5/SHA-1 signatures and undersized
   RSA/DSA/ECDSA keys.

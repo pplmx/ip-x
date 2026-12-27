@@ -1,4 +1,4 @@
-use super::output::{csv_field, opt_u64, push_csv_error, push_csv_unresolved_row};
+use super::output::{csv_field, opt_u64, push_csv_cert_metadata, push_csv_error, push_csv_unresolved_row};
 use super::{CsvRow, ProbeFlowConfig, run_probe_flow};
 use clap::ArgMatches;
 use ip_x::http as ip_http;
@@ -194,7 +194,7 @@ pub(super) fn expect_check(expectation: Option<super::Expectation>) -> Option<su
 
 pub(super) fn render_http_csv(rows: &[CsvRow<'_, HttpObservation>]) -> String {
     let mut out = String::from(
-        "host,destination,protocol,method,path,status,location,body_bytes,ttfb_ms,latency_ms,sni,version,cipher,alpn,subject,issuer,not_before_utc,not_after_utc,sans,covers,headers,body_snippet,failure_kind,failure_message,body_capped,error\n",
+        "host,destination,protocol,method,path,status,location,body_bytes,ttfb_ms,latency_ms,sni,version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,not_before_utc,not_after_utc,sans,covers,headers,body_snippet,failure_kind,failure_message,body_capped,error\n",
     );
     for row in rows {
         match row {
@@ -234,6 +234,7 @@ pub(super) fn render_http_csv(rows: &[CsvRow<'_, HttpObservation>]) -> String {
                     out.push_str(&csv_field(cert.map_or("", |c| c.subject.as_str())));
                     out.push(',');
                     out.push_str(&csv_field(cert.map_or("", |c| c.issuer.as_str())));
+                    push_csv_cert_metadata(&mut out, cert);
                     out.push(',');
                     out.push_str(&csv_field(cert.and_then(|c| c.not_before_utc.as_deref()).unwrap_or("")));
                     out.push(',');
@@ -260,7 +261,7 @@ pub(super) fn render_http_csv(rows: &[CsvRow<'_, HttpObservation>]) -> String {
                     out.push('\n');
                 }
             }
-            CsvRow::Unresolved { target: host, error } => push_csv_unresolved_row(&mut out, host, 24, error),
+            CsvRow::Unresolved { target: host, error } => push_csv_unresolved_row(&mut out, host, 28, error),
         }
     }
     out
@@ -331,7 +332,7 @@ mod tests {
 
     fn head(destination: &str) -> String {
         format!(
-            "example.com,{destination},HTTP/1.1,GET,/,200,/moved,2,3,7,example.com,TLSv1.3,AES_256_GCM,h2,CN=example.com,CN=CA,,2027-01-01T00:00:00Z,"
+            "example.com,{destination},HTTP/1.1,GET,/,200,/moved,2,3,7,example.com,TLSv1.3,AES_256_GCM,h2,CN=example.com,CN=CA,,,,,,2027-01-01T00:00:00Z,"
         )
     }
 
@@ -357,7 +358,7 @@ mod tests {
         assert_eq!(
             lines.next(),
             Some(
-                "host,destination,protocol,method,path,status,location,body_bytes,ttfb_ms,latency_ms,sni,version,cipher,alpn,subject,issuer,not_before_utc,not_after_utc,sans,covers,headers,body_snippet,failure_kind,failure_message,body_capped,error"
+                "host,destination,protocol,method,path,status,location,body_bytes,ttfb_ms,latency_ms,sni,version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,not_before_utc,not_after_utc,sans,covers,headers,body_snippet,failure_kind,failure_message,body_capped,error"
             )
         );
         assert!(
@@ -375,7 +376,7 @@ mod tests {
         assert_eq!(
             lines.next(),
             Some(
-                "example.com,192.0.2.3:443,HTTP/1.1,GET,/,200,/moved,2,3,7,example.com,TLSv1.3,AES_256_GCM,h2,,,,,,,server: fixture,ok,,,0,"
+                "example.com,192.0.2.3:443,HTTP/1.1,GET,/,200,/moved,2,3,7,example.com,TLSv1.3,AES_256_GCM,h2,,,,,,,,,,,server: fixture,ok,,,0,"
             ),
             "cert-less row renders blank sans and covers: {out}"
         );

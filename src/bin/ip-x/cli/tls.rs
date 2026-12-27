@@ -1,4 +1,4 @@
-use super::output::{csv_field, opt_u64, push_csv_error, push_csv_unresolved_row};
+use super::output::{csv_field, opt_u64, push_csv_cert_metadata, push_csv_error, push_csv_unresolved_row};
 use super::{CsvRow, ProbeFlowConfig, run_probe_flow};
 use clap::ArgMatches;
 use ip_x::model::TlsObservation;
@@ -38,7 +38,7 @@ pub(super) async fn run_tls(sub_m: &ArgMatches, style: Style) -> ExitCode {
 
 fn render_tls_csv(rows: &[CsvRow<'_, TlsObservation>]) -> String {
     let mut out = String::from(
-        "host,destination,sni,success,version,cipher,alpn,subject,issuer,not_before_utc,not_after_utc,sans,covers,latency_ms,failure_kind,failure_message,error\n",
+        "host,destination,sni,success,version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,not_before_utc,not_after_utc,sans,covers,latency_ms,failure_kind,failure_message,error\n",
     );
     for row in rows {
         match row {
@@ -62,6 +62,7 @@ fn render_tls_csv(rows: &[CsvRow<'_, TlsObservation>]) -> String {
                     out.push_str(&csv_field(cert.map_or("", |c| c.subject.as_str())));
                     out.push(',');
                     out.push_str(&csv_field(cert.map_or("", |c| c.issuer.as_str())));
+                    push_csv_cert_metadata(&mut out, cert);
                     out.push(',');
                     out.push_str(&csv_field(cert.and_then(|c| c.not_before_utc.as_deref()).unwrap_or("")));
                     out.push(',');
@@ -84,7 +85,7 @@ fn render_tls_csv(rows: &[CsvRow<'_, TlsObservation>]) -> String {
                     out.push('\n');
                 }
             }
-            CsvRow::Unresolved { target: host, error } => push_csv_unresolved_row(&mut out, host, 15, error),
+            CsvRow::Unresolved { target: host, error } => push_csv_unresolved_row(&mut out, host, 19, error),
         }
     }
     out
@@ -110,10 +111,10 @@ mod tests {
                 not_after_utc: Some("2027-01-01T00:00:00Z".into()),
                 sans: vec!["example.com".into()],
                 ip_sans: Vec::new(),
-                serial_number: None,
-                signature_algorithm: None,
-                public_key_algorithm: None,
-                public_key_bits: None,
+                serial_number: Some("01:ab".into()),
+                signature_algorithm: Some("sha256WithRSAEncryption".into()),
+                public_key_algorithm: Some("RSA".into()),
+                public_key_bits: Some(2048),
             }),
             latency_ms: success.then_some(7),
             failure: (!success).then(|| ProbeError {
@@ -138,19 +139,19 @@ mod tests {
         assert_eq!(
             lines.next(),
             Some(
-                "host,destination,sni,success,version,cipher,alpn,subject,issuer,not_before_utc,not_after_utc,sans,covers,latency_ms,failure_kind,failure_message,error"
+                "host,destination,sni,success,version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,not_before_utc,not_after_utc,sans,covers,latency_ms,failure_kind,failure_message,error"
             )
         );
         assert_eq!(
             lines.next(),
             Some(
-                "example.com,192.0.2.1:443,example.com,1,TLSv1.3,AES_256_GCM,h2,CN=example.com,CN=CA,,2027-01-01T00:00:00Z,example.com,yes,7,,,"
+                "example.com,192.0.2.1:443,example.com,1,TLSv1.3,AES_256_GCM,h2,CN=example.com,CN=CA,01:ab,sha256WithRSAEncryption,RSA,2048,,2027-01-01T00:00:00Z,example.com,yes,7,,,"
             )
         );
         assert_eq!(
             lines.next(),
             Some(
-                "example.com,192.0.2.2:443,example.com,0,,AES_256_GCM,h2,,,,,,,,connection_refused,connection refused,"
+                "example.com,192.0.2.2:443,example.com,0,,AES_256_GCM,h2,,,,,,,,,,,,connection_refused,connection refused,"
             )
         );
         assert!(lines.next().is_none());
