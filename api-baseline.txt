@@ -267,6 +267,7 @@ pub mod ip_x::model::tls
 pub struct ip_x::model::tls::CertificateSummary
 pub ip_x::model::tls::CertificateSummary::ip_sans: alloc::vec::Vec<alloc::string::String>
 pub ip_x::model::tls::CertificateSummary::issuer: alloc::string::String
+pub ip_x::model::tls::CertificateSummary::issuer_chain: alloc::vec::Vec<ip_x::model::tls::CertificateSummary>
 pub ip_x::model::tls::CertificateSummary::not_after_utc: core::option::Option<alloc::string::String>
 pub ip_x::model::tls::CertificateSummary::not_before_utc: core::option::Option<alloc::string::String>
 pub ip_x::model::tls::CertificateSummary::public_key_algorithm: core::option::Option<alloc::string::String>
@@ -421,6 +422,7 @@ pub const fn ip_x::model::diagnosis::Severity::as_str(self) -> &'static str
 pub struct ip_x::model::CertificateSummary
 pub ip_x::model::CertificateSummary::ip_sans: alloc::vec::Vec<alloc::string::String>
 pub ip_x::model::CertificateSummary::issuer: alloc::string::String
+pub ip_x::model::CertificateSummary::issuer_chain: alloc::vec::Vec<ip_x::model::tls::CertificateSummary>
 pub ip_x::model::CertificateSummary::not_after_utc: core::option::Option<alloc::string::String>
 pub ip_x::model::CertificateSummary::not_before_utc: core::option::Option<alloc::string::String>
 pub ip_x::model::CertificateSummary::public_key_algorithm: core::option::Option<alloc::string::String>
@@ -784,6 +786,7 @@ pub ip_x::TlsTrust::SystemRoots
 pub struct ip_x::CertificateSummary
 pub ip_x::CertificateSummary::ip_sans: alloc::vec::Vec<alloc::string::String>
 pub ip_x::CertificateSummary::issuer: alloc::string::String
+pub ip_x::CertificateSummary::issuer_chain: alloc::vec::Vec<ip_x::model::tls::CertificateSummary>
 pub ip_x::CertificateSummary::not_after_utc: core::option::Option<alloc::string::String>
 pub ip_x::CertificateSummary::not_before_utc: core::option::Option<alloc::string::String>
 pub ip_x::CertificateSummary::public_key_algorithm: core::option::Option<alloc::string::String>

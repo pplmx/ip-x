@@ -111,6 +111,7 @@ mod tests {
                 not_after_utc: Some("2027-01-01T00:00:00Z".into()),
                 sans: vec!["example.com".into()],
                 ip_sans: Vec::new(),
+                issuer_chain: Vec::new(),
                 serial_number: Some("01:ab".into()),
                 signature_algorithm: Some("sha256WithRSAEncryption".into()),
                 public_key_algorithm: Some("RSA".into()),

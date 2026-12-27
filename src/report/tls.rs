@@ -120,11 +120,21 @@ pub fn render_cert(style: Style, cert: &CertificateSummary) -> String {
         .map_or_else(String::new, |algorithm| {
             format!("; sig {}", escape_control_chars(algorithm))
         });
+    let chain = if cert.issuer_chain.is_empty() {
+        String::new()
+    } else {
+        let subjects = cert
+            .issuer_chain
+            .iter()
+            .map(|chain_cert| escape_control_chars(&chain_cert.subject))
+            .collect::<Vec<_>>();
+        format!("; chain: {}", subjects.join(" -> "))
+    };
     let sans = if cert.sans.is_empty() {
         String::new()
     } else {
         let sans: Vec<String> = cert.sans.iter().map(|s| escape_control_chars(s)).collect();
         format!("; sans: {}", sans.join(", "))
     };
-    format!("{subject} issued by {issuer}{valid}{lifetime}{not_yet_valid}{serial}{key}{signature}{sans}")
+    format!("{subject} issued by {issuer}{valid}{lifetime}{not_yet_valid}{serial}{key}{signature}{chain}{sans}")
 }

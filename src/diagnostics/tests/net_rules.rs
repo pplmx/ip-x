@@ -337,6 +337,7 @@ fn certificate_coverage_uses_http_embedded_tls_evidence() {
         not_after_utc: None,
         sans: vec!["wrong.example".into()],
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -379,6 +380,7 @@ fn weak_certificate_signature_and_key_are_diagnosed_once() {
         not_after_utc: None,
         sans: vec!["example.com".into()],
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
     };
     let tls = TlsObservation {
         destination: dest,
@@ -434,6 +436,7 @@ fn weak_certificate_signature_and_key_are_diagnosed_once() {
         not_after_utc: None,
         sans: vec!["example.com".into()],
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
     };
     let strong_tls = TlsObservation {
         destination: dest,
@@ -452,6 +455,59 @@ fn weak_certificate_signature_and_key_are_diagnosed_once() {
             .all(|d| d.rule != "certificate_weak_signature" && d.rule != "certificate_weak_public_key"),
         "modern ECDSA-256/SHA-256 certificate must not be flagged: {out:?}"
     );
+}
+
+#[test]
+fn weak_intermediate_certificate_in_issuer_chain_is_diagnosed() {
+    let dest: std::net::SocketAddr = "192.0.2.1:443".parse().unwrap();
+    let intermediate = crate::model::CertificateSummary {
+        subject: "CN=Legacy Intermediate".into(),
+        issuer: "CN=Root".into(),
+        serial_number: Some("01".into()),
+        signature_algorithm: Some("sha1WithRSAEncryption".into()),
+        public_key_algorithm: Some("RSA".into()),
+        public_key_bits: Some(1024),
+        not_before_utc: None,
+        not_after_utc: None,
+        issuer_chain: Vec::new(),
+        sans: Vec::new(),
+        ip_sans: Vec::new(),
+    };
+    let leaf = crate::model::CertificateSummary {
+        subject: "CN=example.com".into(),
+        issuer: "CN=Legacy Intermediate".into(),
+        serial_number: Some("02".into()),
+        signature_algorithm: Some("ecdsa-with-SHA256".into()),
+        public_key_algorithm: Some("ECDSA".into()),
+        public_key_bits: Some(256),
+        not_before_utc: None,
+        not_after_utc: None,
+        issuer_chain: vec![intermediate],
+        sans: vec!["example.com".into()],
+        ip_sans: Vec::new(),
+    };
+    let tls = TlsObservation {
+        destination: dest,
+        sni: "example.com".into(),
+        success: true,
+        version: Some("TLSv1.3".into()),
+        cipher: None,
+        alpn: None,
+        certificate: Some(leaf),
+        latency_ms: Some(5),
+        failure: None,
+    };
+    let out = diagnose(&input(&[], &[], &[tls], &[], &[]));
+    for rule in ["certificate_weak_signature", "certificate_weak_public_key"] {
+        let diagnosis = out
+            .iter()
+            .find(|d| d.rule == rule)
+            .unwrap_or_else(|| panic!("{rule} missing for weak intermediate: {out:?}"));
+        assert!(
+            diagnosis.summary.contains("CN=Legacy Intermediate"),
+            "{rule} must identify the intermediate subject: {diagnosis:?}"
+        );
+    }
 }
 
 #[test]

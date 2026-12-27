@@ -147,6 +147,18 @@ fn cert_summary_extracts_serial_signature_and_key_metadata() {
     assert_eq!(json["public_key_algorithm"], "ECDSA");
     assert_eq!(json["public_key_bits"], 384);
     assert!(json["serial_number"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(summary.issuer_chain, Vec::new());
+    assert!(json.get("issuer_chain").is_none());
+
+    let intermediate =
+        rcgen::generate_simple_self_signed(vec!["intermediate.example".to_string()]).expect("intermediate");
+    let intermediate_der = rustls_pki_types::CertificateDer::from(intermediate.cert.der().to_vec());
+    let mut with_chain = summary;
+    with_chain.issuer_chain = chain_summaries(&[intermediate_der]);
+    assert_eq!(with_chain.issuer_chain.len(), 1);
+    assert_eq!(with_chain.issuer_chain[0].issuer_chain, Vec::new());
+    let json = serde_json::to_value(&with_chain).expect("serialize chain");
+    assert_eq!(json["issuer_chain"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]

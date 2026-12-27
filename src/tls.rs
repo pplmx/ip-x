@@ -170,7 +170,8 @@ impl rustls::client::danger::ServerCertVerifier for RecordingVerifier {
         ocsp_response: &[u8],
         now: rustls_pki_types::UnixTime,
     ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        if let Some(summary) = cert_summary(end_entity) {
+        if let Some(mut summary) = cert_summary(end_entity) {
+            summary.issuer_chain = chain_summaries(intermediates);
             *self.captured.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(summary);
         }
         self.inner.as_ref().map_or_else(
@@ -429,7 +430,8 @@ pub(crate) async fn connect_to(
         .map(str::to_string);
     let alpn = conn.alpn_protocol().map(|p| String::from_utf8_lossy(p).into_owned());
     let certificate = take_captured(captured.as_ref())
-        .or_else(|| conn.peer_certificates().and_then(|c| c.first()).and_then(cert_summary));
+        .map(|summary| attach_peer_chain(summary, conn.peer_certificates()))
+        .or_else(|| conn.peer_certificates().and_then(first_peer_summary));
 
     Ok(TlsConnection {
         stream: tls_stream,
@@ -597,8 +599,12 @@ fn public_key_algorithm_name(oid: &str) -> String {
 }
 
 pub(crate) fn cert_summary(der: &rustls_pki_types::CertificateDer<'_>) -> Option<CertificateSummary> {
+    cert_summary_bytes(der.as_ref())
+}
+
+fn cert_summary_bytes(der: &[u8]) -> Option<CertificateSummary> {
     use x509_parser::prelude::*;
-    let (_, cert) = parse_x509_certificate(der.as_ref()).ok()?;
+    let (_, cert) = parse_x509_certificate(der).ok()?;
     let subject = escape_control_chars(&cert.subject().to_string());
     let issuer = escape_control_chars(&cert.issuer().to_string());
     let signature_algorithm = signature_algorithm_name(&cert.signature_algorithm.algorithm.to_id_string());
@@ -638,9 +644,35 @@ pub(crate) fn cert_summary(der: &rustls_pki_types::CertificateDer<'_>) -> Option
         public_key_bits,
         not_before_utc: format_utc(cert.validity().not_before.timestamp()),
         not_after_utc: format_utc(cert.validity().not_after.timestamp()),
+        issuer_chain: Vec::new(),
         sans,
         ip_sans,
     })
+}
+
+fn chain_summaries<T: AsRef<[u8]>>(certs: &[T]) -> Vec<CertificateSummary> {
+    certs
+        .iter()
+        .filter_map(|cert| cert_summary_bytes(cert.as_ref()))
+        .collect()
+}
+
+fn attach_peer_chain(
+    mut summary: CertificateSummary,
+    certs: Option<&[rustls_pki_types::CertificateDer<'static>]>,
+) -> CertificateSummary {
+    if summary.issuer_chain.is_empty()
+        && let Some(certs) = certs
+    {
+        summary.issuer_chain = chain_summaries(certs.get(1..).unwrap_or(&[]));
+    }
+    summary
+}
+
+fn first_peer_summary(certs: &[rustls_pki_types::CertificateDer<'static>]) -> Option<CertificateSummary> {
+    let mut summary = cert_summary(certs.first()?)?;
+    summary.issuer_chain = chain_summaries(certs.get(1..).unwrap_or(&[]));
+    Some(summary)
 }
 
 fn general_name_string(name: &x509_parser::extensions::GeneralName) -> Option<String> {

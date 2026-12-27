@@ -21,6 +21,10 @@ pub struct CertificateSummary {
     pub not_before_utc: Option<String>,
     /// `notAfter` as an RFC 3339 UTC timestamp, when available.
     pub not_after_utc: Option<String>,
+    /// Server-provided intermediate certificates in chain order (excluding leaf).
+    #[allow(clippy::use_self)] // explicit type keeps the public API signature readable
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub issuer_chain: Vec<CertificateSummary>,
     /// Subject Alternative Names relevant to hostname coverage (DNS names and
     /// IP addresses) in certificate order.
     pub sans: Vec<String>,

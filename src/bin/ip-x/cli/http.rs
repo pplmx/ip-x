@@ -324,6 +324,7 @@ mod tests {
                 .filter(|s| s.parse::<std::net::IpAddr>().is_ok())
                 .map(|s| (*s).to_string())
                 .collect(),
+            issuer_chain: Vec::new(),
             serial_number: None,
             signature_algorithm: None,
             public_key_algorithm: None,

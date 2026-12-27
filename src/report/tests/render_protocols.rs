@@ -65,6 +65,7 @@ fn render_tls_covers_success_and_failure() {
             not_after_utc: None,
             sans: Vec::new(),
             ip_sans: Vec::new(),
+            issuer_chain: Vec::new(),
             serial_number: None,
             signature_algorithm: None,
             public_key_algorithm: None,

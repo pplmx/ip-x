@@ -437,78 +437,80 @@ pub(super) fn certificate_lifetime_rules(input: &DiagnosticInput, out: &mut Vec<
                 out.push(diagnosis);
             }
         };
-        if let Some(not_before) = cert.not_before_utc.as_deref()
-            && let Some(days) = crate::time::days_until_from_rfc3339(not_before)
-            && (days > 0 || (days == 0 && !crate::time::rfc3339_is_in_past(not_before)))
-        {
-            let starts = if days == 0 {
-                "starts later today".to_string()
-            } else {
-                format!("starts in {days} day(s)")
+        for cert in std::iter::once(cert).chain(cert.issuer_chain.iter()) {
+            if let Some(not_before) = cert.not_before_utc.as_deref()
+                && let Some(days) = crate::time::days_until_from_rfc3339(not_before)
+                && (days > 0 || (days == 0 && !crate::time::rfc3339_is_in_past(not_before)))
+            {
+                let starts = if days == 0 {
+                    "starts later today".to_string()
+                } else {
+                    format!("starts in {days} day(s)")
+                };
+                push(Diagnosis {
+                    severity: Severity::Medium,
+                    category: DiagnosticCategory::Certificate,
+                    rule: "certificate_not_yet_valid",
+                    confidence: Confidence::Medium,
+                    summary: format!(
+                        "Certificate for {} is not yet valid ({starts}, subject {})",
+                        t.sni, cert.subject
+                    ),
+                    evidence: vec![Evidence {
+                        detail: format!("peer certificate notBefore is in the future: {not_before}"),
+                    }],
+                    possible_causes: vec![
+                        "certificate issued with a future notBefore (misissuance)".into(),
+                        "server or client clock skew".into(),
+                        "certificate deployed before its validity window began".into(),
+                    ],
+                });
+            }
+            let Some(not_after) = cert.not_after_utc.as_deref() else {
+                continue;
             };
-            push(Diagnosis {
-                severity: Severity::Medium,
-                category: DiagnosticCategory::Certificate,
-                rule: "certificate_not_yet_valid",
-                confidence: Confidence::Medium,
-                summary: format!(
-                    "Certificate for {} is not yet valid ({starts}, subject {})",
-                    t.sni, cert.subject
-                ),
-                evidence: vec![Evidence {
-                    detail: format!("peer certificate notBefore is in the future: {not_before}"),
-                }],
-                possible_causes: vec![
-                    "certificate issued with a future notBefore (misissuance)".into(),
-                    "server or client clock skew".into(),
-                    "certificate deployed before its validity window began".into(),
-                ],
-            });
-        }
-        let Some(not_after) = cert.not_after_utc.as_deref() else {
-            continue;
-        };
-        let Some(days) = crate::time::days_until_from_rfc3339(not_after) else {
-            continue;
-        };
-        let expired = days < 0 || (days == 0 && crate::time::rfc3339_is_in_past(not_after));
-        if expired {
-            let ago = if days == 0 {
-                "today".to_string()
-            } else {
-                format!("{} day(s) ago", -days)
+            let Some(days) = crate::time::days_until_from_rfc3339(not_after) else {
+                continue;
             };
-            push(Diagnosis {
-                severity: Severity::Medium,
-                category: DiagnosticCategory::Certificate,
-                rule: "certificate_expired",
-                confidence: Confidence::High,
-                summary: format!("Certificate for {} expired {ago} (subject {})", t.sni, cert.subject),
-                evidence: vec![Evidence {
-                    detail: format!("peer certificate notAfter is in the past: {not_after}"),
-                }],
-                possible_causes: vec![
-                    "certificate not renewed before its notAfter".into(),
-                    "operator is serving a stale/revoked deployment".into(),
-                ],
-            });
-        } else if days <= crate::cert::CERT_EXPIRY_WINDOW_DAYS {
-            let when = if days == 0 {
-                "today".to_string()
-            } else {
-                format!("in {days} day(s)")
-            };
-            push(Diagnosis {
-                severity: Severity::Low,
-                category: DiagnosticCategory::Certificate,
-                rule: "certificate_expiring",
-                confidence: Confidence::Medium,
-                summary: format!("Certificate for {} expires {when} (subject {})", t.sni, cert.subject),
-                evidence: vec![Evidence {
-                    detail: format!("peer certificate notAfter is {when}: {not_after}"),
-                }],
-                possible_causes: vec!["certificate approaching its renewal date".into()],
-            });
+            let expired = days < 0 || (days == 0 && crate::time::rfc3339_is_in_past(not_after));
+            if expired {
+                let ago = if days == 0 {
+                    "today".to_string()
+                } else {
+                    format!("{} day(s) ago", -days)
+                };
+                push(Diagnosis {
+                    severity: Severity::Medium,
+                    category: DiagnosticCategory::Certificate,
+                    rule: "certificate_expired",
+                    confidence: Confidence::High,
+                    summary: format!("Certificate for {} expired {ago} (subject {})", t.sni, cert.subject),
+                    evidence: vec![Evidence {
+                        detail: format!("peer certificate notAfter is in the past: {not_after}"),
+                    }],
+                    possible_causes: vec![
+                        "certificate not renewed before its notAfter".into(),
+                        "operator is serving a stale/revoked deployment".into(),
+                    ],
+                });
+            } else if days <= crate::cert::CERT_EXPIRY_WINDOW_DAYS {
+                let when = if days == 0 {
+                    "today".to_string()
+                } else {
+                    format!("in {days} day(s)")
+                };
+                push(Diagnosis {
+                    severity: Severity::Low,
+                    category: DiagnosticCategory::Certificate,
+                    rule: "certificate_expiring",
+                    confidence: Confidence::Medium,
+                    summary: format!("Certificate for {} expires {when} (subject {})", t.sni, cert.subject),
+                    evidence: vec![Evidence {
+                        detail: format!("peer certificate notAfter is {when}: {not_after}"),
+                    }],
+                    possible_causes: vec!["certificate approaching its renewal date".into()],
+                });
+            }
         }
     }
 }
@@ -524,68 +526,70 @@ pub(super) fn certificate_algorithm_rules(input: &DiagnosticInput, out: &mut Vec
                 out.push(diagnosis);
             }
         };
-        if let Some(signature) = cert.signature_algorithm.as_deref() {
-            let lower = signature.to_ascii_lowercase();
-            let weak = matches!(
-                lower.as_str(),
-                "md2withrsaencryption"
-                    | "md5withrsaencryption"
-                    | "sha1withrsaencryption"
-                    | "ecdsa-with-sha1"
-                    | "dsa-with-sha1"
-                    | "1.2.840.113549.1.1.2"
-                    | "1.2.840.113549.1.1.4"
-                    | "1.2.840.113549.1.1.5"
-                    | "1.2.840.10045.4.1"
-                    | "1.2.840.10040.4.3"
-            );
-            if weak {
+        for cert in std::iter::once(cert).chain(cert.issuer_chain.iter()) {
+            if let Some(signature) = cert.signature_algorithm.as_deref() {
+                let lower = signature.to_ascii_lowercase();
+                let weak = matches!(
+                    lower.as_str(),
+                    "md2withrsaencryption"
+                        | "md5withrsaencryption"
+                        | "sha1withrsaencryption"
+                        | "ecdsa-with-sha1"
+                        | "dsa-with-sha1"
+                        | "1.2.840.113549.1.1.2"
+                        | "1.2.840.113549.1.1.4"
+                        | "1.2.840.113549.1.1.5"
+                        | "1.2.840.10045.4.1"
+                        | "1.2.840.10040.4.3"
+                );
+                if weak {
+                    push(Diagnosis {
+                        severity: Severity::High,
+                        category: DiagnosticCategory::Certificate,
+                        rule: "certificate_weak_signature",
+                        confidence: Confidence::High,
+                        summary: format!(
+                            "Certificate for {} uses a weak signature algorithm ({signature}, subject {})",
+                            t.sni, cert.subject
+                        ),
+                        evidence: vec![Evidence {
+                            detail: format!("peer certificate signature algorithm is {signature}"),
+                        }],
+                        possible_causes: vec![
+                            "legacy certificate or CA still signing with MD2/MD5/SHA-1".into(),
+                            "client or server not yet migrated to SHA-256+ signatures".into(),
+                        ],
+                    });
+                }
+            }
+            let (Some(algorithm), Some(bits)) = (cert.public_key_algorithm.as_deref(), cert.public_key_bits) else {
+                continue;
+            };
+            let lower = algorithm.to_ascii_lowercase();
+            let too_small = match lower.as_str() {
+                "rsa" | "dsa" | "1.2.840.113549.1.1.1" | "1.2.840.10040.4.1" => bits < 2048,
+                "ecdsa" | "1.2.840.10045.2.1" => bits < 256,
+                _ => false,
+            };
+            if too_small {
                 push(Diagnosis {
                     severity: Severity::High,
                     category: DiagnosticCategory::Certificate,
-                    rule: "certificate_weak_signature",
+                    rule: "certificate_weak_public_key",
                     confidence: Confidence::High,
                     summary: format!(
-                        "Certificate for {} uses a weak signature algorithm ({signature}, subject {})",
+                        "Certificate for {} uses a weak {algorithm} public key ({bits}-bit, subject {})",
                         t.sni, cert.subject
                     ),
                     evidence: vec![Evidence {
-                        detail: format!("peer certificate signature algorithm is {signature}"),
+                        detail: format!("peer certificate public key is {algorithm} with {bits} bits"),
                     }],
                     possible_causes: vec![
-                        "legacy certificate or CA still signing with MD2/MD5/SHA-1".into(),
-                        "client or server not yet migrated to SHA-256+ signatures".into(),
+                        "legacy key strength below current guidance (RSA/DSA < 2048, ECDSA < 256)".into(),
+                        "old certificate that should be reissued".into(),
                     ],
                 });
             }
-        }
-        let (Some(algorithm), Some(bits)) = (cert.public_key_algorithm.as_deref(), cert.public_key_bits) else {
-            continue;
-        };
-        let lower = algorithm.to_ascii_lowercase();
-        let too_small = match lower.as_str() {
-            "rsa" | "dsa" | "1.2.840.113549.1.1.1" | "1.2.840.10040.4.1" => bits < 2048,
-            "ecdsa" | "1.2.840.10045.2.1" => bits < 256,
-            _ => false,
-        };
-        if too_small {
-            push(Diagnosis {
-                severity: Severity::High,
-                category: DiagnosticCategory::Certificate,
-                rule: "certificate_weak_public_key",
-                confidence: Confidence::High,
-                summary: format!(
-                    "Certificate for {} uses a weak {algorithm} public key ({bits}-bit, subject {})",
-                    t.sni, cert.subject
-                ),
-                evidence: vec![Evidence {
-                    detail: format!("peer certificate public key is {algorithm} with {bits} bits"),
-                }],
-                possible_causes: vec![
-                    "legacy key strength below current guidance (RSA/DSA < 2048, ECDSA < 256)".into(),
-                    "old certificate that should be reissued".into(),
-                ],
-            });
         }
     }
 }

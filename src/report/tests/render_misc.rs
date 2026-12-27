@@ -320,12 +320,24 @@ fn render_cert_shows_serial_key_and_signature_metadata() {
         not_after_utc: None,
         sans: Vec::new(),
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
     };
     let out = render_cert(Style::plain(), &cert);
     assert_eq!(
         out,
         "CN=example.com issued by CN=CA; serial 01:ab:cd; key ECDSA 384-bit; sig ecdsa-with-SHA384"
     );
+    let chained = CertificateSummary {
+        issuer_chain: vec![CertificateSummary {
+            subject: "CN=Intermediate".into(),
+            issuer: "CN=Root".into(),
+            issuer_chain: Vec::new(),
+            ..cert.clone()
+        }],
+        ..cert.clone()
+    };
+    let out = render_cert(Style::plain(), &chained);
+    assert!(out.contains("; chain: CN=Intermediate"), "{out}");
     let escaped = CertificateSummary {
         serial_number: Some("01\u{1b}[31m".into()),
         ..cert
@@ -344,6 +356,7 @@ fn render_cert_annotates_expiry_lifetime() {
         not_after_utc: Some(days_out_rfc3339(days)),
         sans: Vec::new(),
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -365,6 +378,7 @@ fn render_cert_annotates_expiry_lifetime() {
         not_after_utc: None,
         sans: Vec::new(),
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -396,6 +410,7 @@ fn render_cert_reads_a_passed_same_day_expiry_as_expired() {
         not_after_utc: Some(rfc3339_relative(-3600)),
         sans: Vec::new(),
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -423,6 +438,7 @@ fn render_cert_shows_subject_alternative_names() {
         not_after_utc: None,
         sans: vec!["example.com".into(), "127.0.0.1".into()],
         ip_sans: vec!["127.0.0.1".into()],
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -441,6 +457,7 @@ fn render_cert_shows_subject_alternative_names() {
         not_after_utc: None,
         sans: Vec::new(),
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -458,6 +475,7 @@ fn certificate_summary_coverage_keeps_san_types_distinct() {
         not_after_utc: None,
         sans: vec!["127.0.0.1".into(), "example.com".into()],
         ip_sans: Vec::new(),
+        issuer_chain: Vec::new(),
         serial_number: None,
         signature_algorithm: None,
         public_key_algorithm: None,
@@ -489,6 +507,7 @@ fn render_tls_failure_keeps_captured_certificate_evidence() {
             not_after_utc: None,
             sans: vec!["other.example".into()],
             ip_sans: Vec::new(),
+            issuer_chain: Vec::new(),
             serial_number: None,
             signature_algorithm: None,
             public_key_algorithm: None,
@@ -530,6 +549,7 @@ fn render_tls_reports_cert_hostname_coverage_verdict() {
             not_after_utc: None,
             sans: vec!["example.com".into(), "127.0.0.1".into()],
             ip_sans: vec!["127.0.0.1".into()],
+            issuer_chain: Vec::new(),
             serial_number: None,
             signature_algorithm: None,
             public_key_algorithm: None,
