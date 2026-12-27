@@ -166,6 +166,7 @@ enum FixtureRoute {
     TruncatedLength,
     OverlongLength,
     EarlyResponse,
+    EmptyData,
 }
 
 const LARGE_BODY_BYTES: usize = 2 * 1024 * 1024;
@@ -218,6 +219,7 @@ fn route_for(req: &hyper::Request<impl Sized>) -> FixtureRoute {
         "shortbody.invalid" => FixtureRoute::TruncatedLength,
         "longbody.invalid" => FixtureRoute::OverlongLength,
         "early.invalid" => FixtureRoute::EarlyResponse,
+        "emptydata.invalid" => FixtureRoute::EmptyData,
         _ => FixtureRoute::Normal,
     }
 }
@@ -410,7 +412,10 @@ async fn run_tcp_server(
                                 .body(http_body_util::Full::new(bytes::Bytes::from_static(b"abcdef")).boxed())
                                 .expect("long response"),
                         ),
-                        FixtureRoute::Normal | FixtureRoute::EarlyHints | FixtureRoute::EarlyResponse => {
+                        FixtureRoute::Normal
+                        | FixtureRoute::EarlyHints
+                        | FixtureRoute::EarlyResponse
+                        | FixtureRoute::EmptyData => {
                             let response = hyper::Response::builder()
                                 .status(200)
                                 .header("server", "ip-x-fixture")
@@ -692,6 +697,21 @@ async fn serve_quic_connection(incoming: quinn::Incoming, counters: Arc<FixtureC
                     return;
                 }
                 if stream.send_data(bytes::Bytes::from(received)).await.is_err() {
+                    return;
+                }
+                let _ = stream.finish().await;
+            }
+            FixtureRoute::EmptyData => {
+                let response = hyper::Response::builder().status(200).body(()).expect("status 200");
+                if stream.send_response(response).await.is_err() {
+                    return;
+                }
+                for _ in 0..2 {
+                    if stream.send_data(bytes::Bytes::new()).await.is_err() {
+                        return;
+                    }
+                }
+                if stream.send_data(bytes::Bytes::from_static(b"ok")).await.is_err() {
                     return;
                 }
                 let _ = stream.finish().await;

@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 
 type CapturedCertificate = Arc<Mutex<Option<crate::model::CertificateSummary>>>;
 
+const H3_EMPTY_DATA_POLLS: u8 = 8;
+
 static INSECURE_QUIC_CONFIG: std::sync::LazyLock<Result<QuinnClientConfig, String>> = std::sync::LazyLock::new(|| {
     let cfg = crate::tls::insecure_client_config(&[b"h3"], crate::tls::TlsProtocol::Tls13);
     build_quic_config((*cfg).clone())
@@ -433,10 +435,11 @@ async fn probe_impl(
                     chunk
                 }
                 Ok(Some(Ok(None))) => {
-                    // h3 0.0.8 and 0.0.9 report `Ok(None)` once for a zero-length DATA frame
-                    // instead of continuing to the next frame. Re-poll a couple of times before
-                    // treating it as EOF so an empty DATA frame cannot truncate the response.
-                    if empty_data_polls < 2 {
+                    // h3 0.0.8 and 0.0.9 report `Ok(None)` for each zero-length DATA frame
+                    // instead of continuing to the next frame. Re-poll a bounded number of
+                    // times before treating it as EOF so empty DATA frames cannot truncate
+                    // the response body.
+                    if empty_data_polls < H3_EMPTY_DATA_POLLS {
                         empty_data_polls += 1;
                         continue;
                     }

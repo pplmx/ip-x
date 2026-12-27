@@ -40,7 +40,7 @@ All notable changes are documented here. The format follows
   linear time with deterministic resolver error ordering.
 - HTTP/2 disables push and limits concurrent streams and response headers;
   HTTP/3 limits response field sections, disables QUIC's idle timeout, and
-  tolerates zero-length DATA frames without truncating bodies; all HTTP
+  tolerates multiple zero-length DATA frames without truncating bodies; all HTTP
   versions reject non-zero `Content-Length` on 204/205 responses.
 - `--output-body` rejects directories, symlinks, and special files and
   preserves existing regular-file permissions; unclassified diagnose failures

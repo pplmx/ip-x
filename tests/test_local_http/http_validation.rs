@@ -431,6 +431,27 @@ async fn http3_skips_informational_response_heads() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn http3_tolerates_zero_length_data_frames_without_truncating() {
+    let fixture = FixtureServer::start().await;
+    let obs = http3_probe(
+        fixture.udp_addr(),
+        http_insecure("emptydata.invalid", "GET", "/", timeout()),
+    )
+    .await;
+    assert!(
+        obs.failure.is_none(),
+        "empty DATA frames must not truncate or fail the response: {obs:?}"
+    );
+    assert_eq!(obs.status, Some(200), "{obs:?}");
+    assert_eq!(
+        obs.body_bytes,
+        Some(2),
+        "body after empty DATA frames must be read: {obs:?}"
+    );
+    assert_eq!(obs.body_snippet.as_deref(), Some("ok"), "{obs:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn http3_rejects_response_content_length_mismatches() {
     let fixture = FixtureServer::start().await;
     let short = http3_probe(
