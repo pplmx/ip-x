@@ -166,8 +166,9 @@ ip-x route example.com --count 5
   case-insensitive header names and exact value matching.
 - `route` is Linux-only, supports IPv4 and IPv6 targets, and requires
   root/CAP_NET_RAW for raw ICMP/ICMPv6 sockets (target port ignored). It resolves
-  the target via the system resolver (it does not accept
-  `--server`/`--doh`/`--dot`). Lost hops
+  the target through the system resolver plus repeatable
+  `--server`/`--doh`/`--dot` options (`--insecure` skips encrypted-resolver
+  certificate validation). Lost hops
   are recorded; `--strict` requires no lost hop in any run and a reply from the
   destination address in every run; JSON `reached` is true only when every run
   reached the destination alongside the normalized target host. A silent hop

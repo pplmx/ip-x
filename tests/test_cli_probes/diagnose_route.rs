@@ -171,6 +171,44 @@ fn route_csv_runtime_failure_emits_an_error_row() {
 }
 
 #[test]
+fn route_cli_resolves_target_through_custom_dns_server() {
+    let dns_server = local_dns_server(&["127.0.0.1"], &[]);
+    let assert = cmd()
+        .args([
+            "route",
+            "host.example",
+            "--server",
+            &dns_server.to_string(),
+            "--max-hops",
+            "1",
+            "--probes-per-hop",
+            "1",
+            "--timeout",
+            "500",
+            "--json",
+        ])
+        .assert();
+    let code = assert.get_output().status.code().unwrap_or(-999);
+    let text = format!("{}\n{}", stdout(&assert), stderr(&assert));
+    let lower = text.to_lowercase();
+    if code == 0 {
+        assert!(
+            text.contains("127.0.0.1"),
+            "custom resolver result must reach the IPv4 loopback target: {text}"
+        );
+    } else {
+        assert!(
+            !text.contains("did not resolve"),
+            "custom DNS resolution must succeed before any raw-socket failure: {text}"
+        );
+        assert!(
+            lower.contains("icmp") || lower.contains("root") || lower.contains("linux"),
+            "unexpected route failure after custom resolution: {text}"
+        );
+    }
+}
+
+#[test]
 fn route_cli_runs_or_errors_gracefully_on_ipv4_and_ipv6_loopback() {
     for target in ["127.0.0.1", "::1"] {
         let assert = cmd()

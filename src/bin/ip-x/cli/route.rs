@@ -42,11 +42,25 @@ pub(super) async fn run_route(sub_m: &ArgMatches, style: Style) -> ExitCode {
     // probe commands.
     let reported_target = target.host.clone();
 
-    let addresses =
-        match resolve_target_addresses(&target.host, &[], &[], &[], false, Duration::from_millis(timeout_ms)).await {
-            Ok(addrs) => addrs,
-            Err(err) => return report_route_error(json, csv, &reported_target, count, &err),
-        };
+    let servers = match super::parse_custom_servers(sub_m) {
+        Ok(servers) => servers,
+        Err(err) => return super::usage_error(err),
+    };
+    let (doh_endpoints, dot_eps) = super::parse_resolver_endpoints(sub_m);
+    let insecure = sub_m.get_flag("insecure");
+    let addresses = match resolve_target_addresses(
+        &target.host,
+        &servers,
+        &doh_endpoints,
+        &dot_eps,
+        insecure,
+        Duration::from_millis(timeout_ms),
+    )
+    .await
+    {
+        Ok(addrs) => addrs,
+        Err(err) => return report_route_error(json, csv, &reported_target, count, &err),
+    };
     let Some(&dest_ip) = addresses.iter().find(|a| a.is_ipv4()).or_else(|| addresses.first()) else {
         let error = format!("route diagnostics need an IPv4 or IPv6 address for {}", target.host);
         return report_route_error(json, csv, &reported_target, count, &error);

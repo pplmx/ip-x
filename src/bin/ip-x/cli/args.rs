@@ -150,8 +150,12 @@ pub(super) fn build_command() -> Command {
         ))
         .subcommand(
             Command::new("route")
-                .about("trace the network path (hops) to a host (Linux, requires root; uses the system resolver)")
+                .about("trace the network path (hops) to a host (Linux, requires root/CAP_NET_RAW)")
                 .arg(positional_target("host to trace"))
+                .arg(server_arg())
+                .arg(doh_arg())
+                .arg(dot_arg())
+                .arg(insecure_arg())
                 .arg(
                     Arg::new("max-hops")
                         .long("max-hops")

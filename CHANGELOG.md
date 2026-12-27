@@ -18,6 +18,8 @@ All notable changes are documented here. The format follows
   records, presentation formatting, CLI/report integration, and wire tests.
 - Added repeatable `--expect-header NAME[=VALUE]` assertions to `http`,
   `http2`, and `http3` probes with case-insensitive names and exact values.
+- Added `--server`, `--doh`, `--dot`, and `--insecure` target-resolution options
+  to `route`, matching the probe and DNS resolver behavior.
 - Added Linux IPv6 traceroute support alongside IPv4, including ICMPv6 error
   parsing, hop-limit configuration, and IPv6 loopback coverage.
 - Added TLS certificate serial, signature algorithm, public-key algorithm, and
