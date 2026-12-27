@@ -55,11 +55,21 @@ pub(super) async fn run_dns(sub_m: &ArgMatches, style: Style) -> ExitCode {
     let concurrency = *sub_m.get_one::<usize>("concurrency").expect("concurrency has default");
     note_concurrency_cap(sub_m);
 
-    let record_types = if let Some(rt) = sub_m.get_one::<String>("record-type") {
-        match rt.parse::<DnsRecordType>() {
-            Ok(rt) => vec![rt],
-            Err(e) => return super::usage_error(e),
+    let record_types = if let Some(values) = sub_m.get_many::<String>("record-type") {
+        let mut parsed = Vec::new();
+        for raw in values {
+            let rt = match raw.parse::<DnsRecordType>() {
+                Ok(rt) => rt,
+                Err(e) => return super::usage_error(e),
+            };
+            if !parsed.contains(&rt) {
+                parsed.push(rt);
+            }
         }
+        if parsed.is_empty() {
+            return super::usage_error("--record-type requires at least one record type");
+        }
+        parsed
     } else if only_v4 {
         vec![DnsRecordType::A]
     } else if only_v6 {
@@ -77,6 +87,12 @@ pub(super) async fn run_dns(sub_m: &ArgMatches, style: Style) -> ExitCode {
         {
             return super::usage_error(format!(
                 "--record-type {rt} cannot be used with IP-literal target {} (use a hostname for forward records or PTR for reverse lookup)",
+                target.host
+            ));
+        }
+        if record_types.contains(&DnsRecordType::Ptr) && record_types.len() > 1 {
+            return super::usage_error(format!(
+                "--record-type PTR cannot be combined with forward record types for IP-literal target {}",
                 target.host
             ));
         }

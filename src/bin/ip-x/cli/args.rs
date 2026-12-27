@@ -696,10 +696,12 @@ pub(super) fn dns_record_type_arg() -> Arg {
     Arg::new("record-type")
         .long("record-type")
         .value_name("TYPE")
+        .action(ArgAction::Append)
+        .value_delimiter(',')
         .value_parser(record_type_arg)
         .conflicts_with("ipv4")
         .conflicts_with("ipv6")
-        .help("query a single record type (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, HTTPS, SVCB, NAPTR, TLSA, SSHFP, PTR); default both A and AAAA")
+        .help("query one or more record types, repeatable or comma-separated (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, HTTPS, SVCB, NAPTR, TLSA, SSHFP, PTR); default both A and AAAA")
 }
 
 pub(super) fn record_type_arg(s: &str) -> Result<String, String> {

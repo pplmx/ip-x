@@ -99,7 +99,8 @@ ip-x route example.com --count 5
 ```
 
 - `dns` queries A/AAAA by default or
-  `--record-type A|AAAA|CNAME|MX|TXT|NS|SOA|CAA|SRV|HTTPS|SVCB|NAPTR|TLSA|SSHFP|PTR`.
+  `--record-type A|AAAA|CNAME|MX|TXT|NS|SOA|CAA|SRV|HTTPS|SVCB|NAPTR|TLSA|SSHFP|PTR`
+  (repeatable and comma-separated; duplicates are ignored).
   NOERROR with no records is NODATA (successful empty answer); NXDOMAIN,
   SERVFAIL, REFUSED, timeouts, and CNAME-only wire answers fail. IP-literal
   targets support A/AAAA and PTR only; other forward record types are rejected

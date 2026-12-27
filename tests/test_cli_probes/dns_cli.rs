@@ -78,6 +78,66 @@ fn dns_cli_queries_naptr_tlsa_and_sshfp_records() {
 }
 
 #[test]
+fn dns_cli_accepts_repeated_and_comma_separated_record_types() {
+    let server = extended_record_dns_server();
+    let out = stdout(
+        &cmd()
+            .args([
+                "dns",
+                "host.example",
+                "--server",
+                &server.to_string(),
+                "--record-type",
+                "NAPTR,TLSA",
+                "--timeout",
+                "1200",
+            ])
+            .assert()
+            .success(),
+    );
+    assert!(out.contains("NAPTR") && out.contains("TLSA"), "{out}");
+    assert!(
+        out.contains("100 10 \"u\" \"E2U+sip\"") && out.contains("3 1 1 cdcdcdcdcdcdcdcd"),
+        "{out}"
+    );
+
+    let repeated = stdout(
+        &cmd()
+            .args([
+                "dns",
+                "host.example",
+                "--server",
+                &server.to_string(),
+                "--record-type",
+                "SSHFP",
+                "--record-type",
+                "NAPTR,NAPTR",
+                "--timeout",
+                "1200",
+            ])
+            .assert()
+            .success(),
+    );
+    assert!(repeated.contains("SSHFP") && repeated.contains("NAPTR"), "{repeated}");
+    assert_eq!(
+        repeated.matches(" 100 10 \"u\" ").count(),
+        1,
+        "duplicate record types must be deduplicated: {repeated}"
+    );
+
+    let err = stderr(
+        &cmd()
+            .args(["dns", "1.1.1.1", "--record-type", "PTR,A"])
+            .assert()
+            .code(2),
+    );
+    assert!(
+        err.contains("--record-type PTR cannot be combined with forward record types"),
+        "{err}"
+    );
+}
+
+#[test]
 fn dns_cli_runs_a_and_aaaa_lookups_concurrently() {
     let server = barrier_dns_server(&["192.0.2.53"], &["2001:db8::53"]);
     let out = stdout(
