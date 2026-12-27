@@ -88,6 +88,15 @@ pub(super) fn push_csv_cert_metadata(out: &mut String, cert: Option<&Certificate
             .and_then(|c| c.public_key_bits)
             .map_or_default(|bits| bits.to_string()),
     ));
+    let issuer_chain = cert.map_or_else(String::new, |c| {
+        c.issuer_chain
+            .iter()
+            .map(|chain_cert| chain_cert.subject.as_str())
+            .collect::<Vec<_>>()
+            .join(" -> ")
+    });
+    out.push(',');
+    out.push_str(&csv_field(&issuer_chain));
 }
 
 /// Append the trailing `error` column to a rendered observation row.

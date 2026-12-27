@@ -468,7 +468,7 @@ fn weak_intermediate_certificate_in_issuer_chain_is_diagnosed() {
         public_key_algorithm: Some("RSA".into()),
         public_key_bits: Some(1024),
         not_before_utc: None,
-        not_after_utc: None,
+        not_after_utc: Some("2020-01-01T00:00:00Z".into()),
         issuer_chain: Vec::new(),
         sans: Vec::new(),
         ip_sans: Vec::new(),
@@ -508,6 +508,14 @@ fn weak_intermediate_certificate_in_issuer_chain_is_diagnosed() {
             "{rule} must identify the intermediate subject: {diagnosis:?}"
         );
     }
+    let expired = out
+        .iter()
+        .find(|d| d.rule == "certificate_expired")
+        .expect("expired intermediate must be diagnosed");
+    assert!(
+        expired.summary.contains("CN=Legacy Intermediate"),
+        "expiry rule must identify the intermediate subject: {expired:?}"
+    );
 }
 
 #[test]

@@ -80,7 +80,8 @@ flags.
   CSV carries `rule`, `possible_causes`, and `error`, with one row per
   diagnosis or a single host-plus-error row when there are no diagnosis rows.
   TLS and HTTP CSVs expose `serial_number`, `signature_algorithm`,
-  `public_key_algorithm`, and `public_key_bits` certificate columns.
+  `public_key_algorithm`, `public_key_bits`, and `issuer_chain` certificate
+  columns.
 - Exit codes: `0` completed and gates passed; `1` runtime or gate failure; `2`
   invalid invocation. A completed probe with connection failures exits `0`
   unless a gate is requested.

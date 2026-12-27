@@ -30,7 +30,7 @@ All notable changes are documented here. The format follows
   key-size metadata to certificate summaries, human/JSON output, and TLS/HTTP
   CSV columns.
 - Added server-provided intermediate certificate summaries (`issuer_chain`) to
-  certificate summaries and TLS/HTTP JSON/human output, including weak
+  certificate summaries and TLS/HTTP JSON/human/CSV output, including weak
   signature/key and validity diagnostics across the chain.
 - Added `certificate_weak_signature` and `certificate_weak_public_key`
   diagnostic rules for legacy MD2/MD5/SHA-1 signatures and undersized

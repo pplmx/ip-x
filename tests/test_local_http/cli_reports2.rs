@@ -86,7 +86,7 @@ fn http_cli_csv_export_renders_status_rows() {
     assert_eq!(
         lines.next(),
         Some(
-            "host,destination,protocol,method,path,status,location,body_bytes,ttfb_ms,latency_ms,sni,version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,not_before_utc,not_after_utc,sans,covers,headers,body_snippet,failure_kind,failure_message,body_capped,error"
+            "host,destination,protocol,method,path,status,location,body_bytes,ttfb_ms,latency_ms,sni,version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,issuer_chain,not_before_utc,not_after_utc,sans,covers,headers,body_snippet,failure_kind,failure_message,body_capped,error"
         ),
         "CSV header: {stdout}"
     );
@@ -133,7 +133,7 @@ fn http_cli_csv_exposes_negotiated_tls_details() {
         );
         assert!(
             stdout.contains(
-                "version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,not_before_utc,not_after_utc"
+                "version,cipher,alpn,subject,issuer,serial_number,signature_algorithm,public_key_algorithm,public_key_bits,issuer_chain,not_before_utc,not_after_utc"
             ),
             "{cmd} --csv must carry the TLS header: {stdout}"
         );
