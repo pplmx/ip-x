@@ -16,6 +16,8 @@ All notable changes are documented here. The format follows
   resolvers, DoH/DoT wire responses, `--record-type`, and human/JSON/CSV output.
 - Added DNS `NAPTR`, `TLSA`, and `SSHFP` record support with structured model
   records, presentation formatting, CLI/report integration, and wire tests.
+- Added repeatable `--expect-header NAME[=VALUE]` assertions to `http`,
+  `http2`, and `http3` probes with case-insensitive names and exact values.
 - Added Linux IPv6 traceroute support alongside IPv4, including ICMPv6 error
   parsing, hop-limit configuration, and IPv6 loopback coverage.
 - Added TLS certificate serial, signature algorithm, public-key algorithm, and

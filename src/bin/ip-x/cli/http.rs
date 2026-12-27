@@ -188,6 +188,7 @@ pub(super) fn expect_check(expectation: Option<super::Expectation>) -> Option<su
             probe_failed(obs),
             local_io_failed,
             obs.body_capped,
+            &obs.headers,
         )
     }) as super::ExpectCheck<HttpObservation>)
 }

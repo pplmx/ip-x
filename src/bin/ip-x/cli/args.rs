@@ -76,6 +76,7 @@ pub(super) fn build_command() -> Command {
                 max_body_bytes_arg(true),
                 expect_status_arg(),
                 expect_contains_arg(),
+                expect_header_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -119,6 +120,7 @@ pub(super) fn build_command() -> Command {
                 max_body_bytes_arg(true),
                 expect_status_arg(),
                 expect_contains_arg(),
+                expect_header_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -140,6 +142,7 @@ pub(super) fn build_command() -> Command {
                 max_body_bytes_arg(true),
                 expect_status_arg(),
                 expect_contains_arg(),
+                expect_header_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -636,6 +639,14 @@ pub(super) fn expect_status_arg() -> Arg {
         .help("assert that every probed response has this status (e.g. 200) or status class (e.g. 2xx); the run exits non-zero when any response violates it")
 }
 
+pub(super) fn expect_header_arg() -> Arg {
+    Arg::new("expect-header")
+        .long("expect-header")
+        .value_name("NAME[=VALUE]")
+        .action(ArgAction::Append)
+        .help("assert a response header exists, or equals VALUE (repeatable; names are case-insensitive)")
+}
+
 pub(super) fn expect_contains_arg() -> Arg {
     Arg::new("expect-contains")
         .long("expect-contains")
@@ -722,6 +733,7 @@ impl StatusSpec {
 pub(super) struct Expectation {
     pub(super) status: Option<StatusSpec>,
     pub(super) contains: Option<String>,
+    pub(super) headers: Vec<(String, Option<String>)>,
 }
 
 impl Expectation {
@@ -735,6 +747,7 @@ impl Expectation {
         failed: bool,
         local_io_failed: bool,
         body_capped: bool,
+        headers: &[(String, String)],
     ) -> Option<String> {
         if failed {
             let reason = if local_io_failed {
@@ -766,12 +779,47 @@ impl Expectation {
                 reasons.push(reason);
             }
         }
+        for (name, expected) in &self.headers {
+            let values: Vec<&str> = headers
+                .iter()
+                .filter(|(header_name, _)| header_name.eq_ignore_ascii_case(name))
+                .map(|(_, value)| value.as_str())
+                .collect();
+            if values.is_empty() {
+                reasons.push(format!("missing header {name:?}"));
+            } else if let Some(expected) = expected
+                && !values.iter().any(|value| value == expected)
+            {
+                reasons.push(format!(
+                    "header {name:?} value {:?} (expected {expected:?})",
+                    values.join(", ")
+                ));
+            }
+        }
         if reasons.is_empty() {
             None
         } else {
             Some(format!("{destination}: {}", reasons.join(", ")))
         }
     }
+}
+
+pub(super) fn parse_expected_header(spec: &str) -> Result<(String, Option<String>), String> {
+    let (name, value) = spec
+        .split_once('=')
+        .map_or((spec, None), |(name, value)| (name, Some(value.to_string())));
+    let name = name.trim();
+    if name.is_empty() || !super::resolve::valid_header_name(name) {
+        return Err(format!("invalid --expect-header '{spec}': expected NAME or NAME=VALUE"));
+    }
+    if let Some(value) = &value
+        && value.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f)
+    {
+        return Err(format!(
+            "invalid --expect-header '{spec}': the value contains a control character"
+        ));
+    }
+    Ok((name.to_string(), value))
 }
 
 pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation>, String> {
@@ -786,10 +834,20 @@ pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation
         Some(needle) => Some(needle.clone()),
         None => None,
     };
-    if status.is_none() && contains.is_none() {
+    let headers = match sub_m.try_get_many::<String>("expect-header").ok().flatten() {
+        Some(values) => values
+            .map(|value| parse_expected_header(value))
+            .collect::<Result<Vec<_>, _>>()?,
+        None => Vec::new(),
+    };
+    if status.is_none() && contains.is_none() && headers.is_empty() {
         Ok(None)
     } else {
-        Ok(Some(Expectation { status, contains }))
+        Ok(Some(Expectation {
+            status,
+            contains,
+            headers,
+        }))
     }
 }
 

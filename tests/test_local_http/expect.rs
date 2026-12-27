@@ -60,6 +60,41 @@ fn http_cli_expect_contains_gates_exit_code() {
 }
 
 #[test]
+fn http_cli_expect_header_gates_exit_code() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let fixture = rt.block_on(FixtureServer::start());
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http", &["--expect-header", "server=ip-x-fixture"]);
+    assert!(ok, "--expect-header server=ip-x-fixture should pass: {stderr}");
+    let (ok, _, stderr) = run_http_probe(&fixture, "http", &["--expect-header", "Server=ip-x-fixture"]);
+    assert!(ok, "header names must compare case-insensitively: {stderr}");
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http", &["--expect-header", "x-missing"]);
+    assert!(!ok, "missing expected header must fail the run");
+    assert!(
+        stderr.contains("expectation violated:") && stderr.contains("missing header \"x-missing\""),
+        "violation must name the missing header: {stderr}"
+    );
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http", &["--expect-header", "server=other"]);
+    assert!(!ok, "mismatched expected header value must fail the run");
+    assert!(
+        stderr.contains("header \"server\" value \"ip-x-fixture\" (expected \"other\")"),
+        "violation must show the observed and expected values: {stderr}"
+    );
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "http", &["--expect-header", "=bad"]);
+    assert!(!ok, "malformed header specification must fail at parse time");
+    assert!(
+        stderr.contains("invalid --expect-header"),
+        "parse error must explain the expected form: {stderr}"
+    );
+}
+
+#[test]
 fn http_cli_expect_composes_status_and_contains() {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

@@ -161,7 +161,9 @@ ip-x route example.com --count 5
   to complete with the expected status; use `--expect-rate` to tolerate partial
   failures. When a captured body snippet is capped (`body_capped` or larger
   than 1 KiB), a missing `--expect-contains` needle is annotated as possibly
-  lying beyond the snippet.
+  lying beyond the snippet. Single-shot `http`, `http2`, and `http3` probes
+  also accept repeatable `--expect-header NAME[=VALUE]` assertions with
+  case-insensitive header names and exact value matching.
 - `route` is Linux-only, supports IPv4 and IPv6 targets, and requires
   root/CAP_NET_RAW for raw ICMP/ICMPv6 sockets (target port ignored). It resolves
   the target via the system resolver (it does not accept
