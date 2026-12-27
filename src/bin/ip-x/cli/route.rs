@@ -5,6 +5,8 @@ use clap::ArgMatches;
 use ip_x::RouteHop;
 use ip_x::RouteRepeat;
 use ip_x::TracerouteConfig;
+use ip_x::dns::DnsClient;
+use ip_x::model::{DnsRecord, DnsRecordType};
 use ip_x::report::{render_route, render_route_repeat};
 use ip_x::route as ip_route;
 use ip_x::style::Style;
@@ -12,6 +14,7 @@ use ip_x::target::Target;
 use serde::Serialize;
 use std::net::IpAddr;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[allow(clippy::too_many_lines)] // orchestration: parse, guard zero/oversize, trace, render
@@ -92,6 +95,15 @@ pub(super) async fn run_route(sub_m: &ArgMatches, style: Style) -> ExitCode {
         timeout,
         probes_per_hop,
     };
+    let resolver = (!sub_m.get_flag("no-reverse")).then(|| {
+        Arc::new(RouteResolver::new(
+            &servers,
+            &doh_endpoints,
+            &dot_eps,
+            timeout,
+            insecure,
+        ))
+    });
 
     if count > 1 {
         return run_route_repeat(
@@ -101,6 +113,7 @@ pub(super) async fn run_route(sub_m: &ArgMatches, style: Style) -> ExitCode {
             cfg,
             count,
             RouteOutput { json, csv, style },
+            resolver,
         )
         .await;
     }
@@ -113,8 +126,8 @@ pub(super) async fn run_route(sub_m: &ArgMatches, style: Style) -> ExitCode {
         }
     };
 
-    if !sub_m.get_flag("no-reverse") {
-        resolve_hop_hostnames(&mut hops, timeout).await;
+    if let Some(resolver) = &resolver {
+        resolve_hop_hostnames(&mut hops, resolver).await;
     }
 
     let strict = sub_m.get_flag("strict");
@@ -168,8 +181,8 @@ async fn run_route_repeat(
     cfg: TracerouteConfig,
     count: usize,
     output: RouteOutput,
+    resolver: Option<Arc<RouteResolver>>,
 ) -> ExitCode {
-    let hostname_timeout = cfg.timeout;
     let (mut repeat, coverage) =
         match tokio::task::spawn_blocking(move || ip_route::traceroute_repeat_with_coverage(dest_ip, cfg, count)).await
         {
@@ -186,8 +199,8 @@ async fn run_route_repeat(
             }
         };
 
-    if !sub_m.get_flag("no-reverse") {
-        resolve_repeat_hostnames(&mut repeat, hostname_timeout).await;
+    if let Some(resolver) = &resolver {
+        resolve_repeat_hostnames(&mut repeat, resolver).await;
     }
 
     let strict = sub_m.get_flag("strict");
@@ -229,6 +242,51 @@ async fn run_route_repeat(
 const MAX_REVERSE_LOOKUPS: usize = 1024;
 const REVERSE_LOOKUP_CONCURRENCY: usize = 32;
 
+struct RouteResolver {
+    client: Arc<DnsClient>,
+    doh: Arc<[String]>,
+    dot: Arc<[String]>,
+    timeout: Duration,
+    insecure: bool,
+}
+
+impl RouteResolver {
+    fn new(
+        servers: &[std::net::SocketAddr],
+        doh: &[String],
+        dot: &[String],
+        timeout: Duration,
+        insecure: bool,
+    ) -> Self {
+        let limit = shared_semaphore(REVERSE_LOOKUP_CONCURRENCY);
+        Self {
+            client: Arc::new(DnsClient::new(servers, timeout, 1).with_resolver_limit(limit)),
+            doh: Arc::from(doh.to_vec()),
+            dot: Arc::from(dot.to_vec()),
+            timeout,
+            insecure,
+        }
+    }
+}
+
+fn reverse_dns_name(addr: IpAddr) -> String {
+    match addr {
+        IpAddr::V4(ip) => {
+            let octets = ip.octets();
+            format!("{}.{}.{}.{}.in-addr.arpa", octets[3], octets[2], octets[1], octets[0])
+        }
+        IpAddr::V6(ip) => {
+            use std::fmt::Write as _;
+            let mut name = String::with_capacity(72);
+            for byte in ip.octets().iter().rev() {
+                let _ = write!(name, "{:x}.{:x}.", byte & 0x0f, byte >> 4);
+            }
+            name.push_str("ip6.arpa");
+            name
+        }
+    }
+}
+
 fn unique_route_addresses(entries: &[(usize, IpAddr)]) -> (Vec<IpAddr>, usize) {
     let mut seen = std::collections::HashSet::new();
     let mut unique = Vec::new();
@@ -245,18 +303,53 @@ fn unique_route_addresses(entries: &[(usize, IpAddr)]) -> (Vec<IpAddr>, usize) {
     (unique, skipped)
 }
 
-async fn reverse_lookup_all(entries: Vec<(usize, IpAddr)>, timeout: Duration) -> Vec<(usize, Option<String>)> {
+async fn reverse_lookup_one(resolver: &RouteResolver, addr: IpAddr) -> Result<Option<String>, String> {
+    let observations = super::resolve_dns_sources(
+        &resolver.client,
+        &reverse_dns_name(addr),
+        &[DnsRecordType::Ptr],
+        &resolver.doh,
+        &resolver.dot,
+        resolver.timeout,
+        resolver.insecure,
+    )
+    .await;
+    let mut errors = Vec::new();
+    let mut had_success = false;
+    for observation in observations {
+        if let Some(error) = observation.error {
+            if !error.message.to_ascii_lowercase().contains("nxdomain") {
+                errors.push(format!(
+                    "{} ({}): {}",
+                    observation.resolver.label(),
+                    observation.record_type,
+                    error.message
+                ));
+            }
+            continue;
+        }
+        had_success = true;
+        if let Some(name) = observation.records.iter().find_map(|record| match record {
+            DnsRecord::Ptr(name) if name != "." => Some(name.clone()),
+            _ => None,
+        }) {
+            return Ok(Some(name));
+        }
+    }
+    if errors.is_empty() || had_success {
+        Ok(None)
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+async fn reverse_lookup_all(
+    entries: Vec<(usize, IpAddr)>,
+    resolver: Arc<RouteResolver>,
+) -> Vec<(usize, Option<String>)> {
     if entries.is_empty() {
         return Vec::new();
     }
-    let Ok(builder) = hickory_resolver::TokioResolver::builder_tokio() else {
-        eprintln!("Warning: reverse DNS unavailable: could not build the system resolver");
-        return Vec::new();
-    };
-    let Ok(resolver) = builder.build() else {
-        eprintln!("Warning: reverse DNS unavailable: could not build the system resolver");
-        return Vec::new();
-    };
     let (unique, skipped) = unique_route_addresses(&entries);
     if skipped > 0 {
         eprintln!(
@@ -269,18 +362,9 @@ async fn reverse_lookup_all(entries: Vec<(usize, IpAddr)>, timeout: Duration) ->
         move |addr| {
             let resolver = resolver.clone();
             async move {
-                let outcome = match tokio::time::timeout(timeout, resolver.reverse_lookup(addr)).await {
-                    Ok(Ok(lookup)) => Ok(lookup.answers().iter().find_map(|rec| match &rec.data {
-                        hickory_resolver::proto::rr::RData::PTR(name) => {
-                            let name = name.to_string();
-                            Some(name.strip_suffix('.').unwrap_or(&name).to_string())
-                        }
-                        _ => None,
-                    })),
-                    Ok(Err(err)) if err.is_no_records_found() => Ok(None),
-                    Ok(Err(err)) => Err(err.to_string()),
-                    Err(_) => Err(format!("timed out after {timeout:?}")),
-                };
+                let outcome = tokio::time::timeout(resolver.timeout, reverse_lookup_one(&resolver, addr))
+                    .await
+                    .unwrap_or_else(|_| Err(format!("timed out after {:?}", resolver.timeout)));
                 (addr, outcome)
             }
         },
@@ -304,20 +388,20 @@ async fn reverse_lookup_all(entries: Vec<(usize, IpAddr)>, timeout: Duration) ->
         .collect()
 }
 
-async fn resolve_hop_hostnames(hops: &mut [RouteHop], timeout: Duration) {
+async fn resolve_hop_hostnames(hops: &mut [RouteHop], resolver: &Arc<RouteResolver>) {
     let entries: Vec<(usize, IpAddr)> = hops
         .iter()
         .enumerate()
         .filter_map(|(idx, hop)| hop.addr.map(|addr| (idx, addr)))
         .collect();
-    for (idx, hostname) in reverse_lookup_all(entries, timeout).await {
+    for (idx, hostname) in reverse_lookup_all(entries, resolver.clone()).await {
         if let (Some(hostname), Some(hop)) = (hostname, hops.get_mut(idx)) {
             hop.hostname = Some(hostname);
         }
     }
 }
 
-async fn resolve_repeat_hostnames(repeat: &mut RouteRepeat, timeout: Duration) {
+async fn resolve_repeat_hostnames(repeat: &mut RouteRepeat, resolver: &Arc<RouteResolver>) {
     let entries: Vec<(usize, IpAddr)> = repeat
         .hops
         .iter()
@@ -326,7 +410,7 @@ async fn resolve_repeat_hostnames(repeat: &mut RouteRepeat, timeout: Duration) {
         .collect();
     let mut names_by_hop: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new();
     let mut seen_names: std::collections::HashSet<(usize, String)> = std::collections::HashSet::new();
-    for (idx, hostname) in reverse_lookup_all(entries, timeout).await {
+    for (idx, hostname) in reverse_lookup_all(entries, resolver.clone()).await {
         if let Some(hostname) = hostname
             && seen_names.insert((idx, hostname.clone()))
         {
@@ -673,6 +757,14 @@ mod tests {
         assert!(single_reached(&[intermediate, reached_hop], destination));
     }
 
+    #[test]
+    fn reverse_dns_names_use_arpa_nibble_order() {
+        assert_eq!(reverse_dns_name("192.0.2.5".parse().unwrap()), "5.2.0.192.in-addr.arpa");
+        assert_eq!(
+            reverse_dns_name("2001:db8::1".parse().unwrap()),
+            "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
+        );
+    }
     #[test]
     fn route_port_note_reports_only_explicit_ports() {
         let default = Target::parse("example.com", 0).expect("default target");

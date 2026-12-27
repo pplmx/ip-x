@@ -27,6 +27,8 @@ All notable changes are documented here. The format follows
 - Made `dns --record-type` repeatable and comma-separated with stable
   first-seen deduplication.
 - Added `route --no-reverse` (`--numeric`) to skip hop reverse DNS lookups.
+- Routed hop reverse PTR lookups through the configured
+  `--server`/`--doh`/`--dot` resolvers instead of system DNS only.
 - Added Linux IPv6 traceroute support alongside IPv4, including ICMPv6 error
   parsing, hop-limit configuration, and IPv6 loopback coverage.
 - Added TLS certificate serial, signature algorithm, public-key algorithm, and

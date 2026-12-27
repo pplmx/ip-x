@@ -174,8 +174,8 @@ ip-x route example.com --count 5
   the target through the system resolver plus repeatable
   `--server`/`--doh`/`--dot` options (`--insecure` skips encrypted-resolver
   certificate validation); `--ipv4`/`--ipv6` select the address family (dual-stack
-  targets prefer IPv4); `--no-reverse` (`--numeric`) skips reverse DNS lookups
-  for hop addresses. Lost hops
+  targets prefer IPv4); hop reverse PTR lookups also use the configured
+  resolvers, and `--no-reverse` (`--numeric`) skips them entirely. Lost hops
   are recorded; `--strict` requires no lost hop in any run and a reply from the
   destination address in every run; JSON `reached` is true only when every run
   reached the destination alongside the normalized target host. A silent hop
