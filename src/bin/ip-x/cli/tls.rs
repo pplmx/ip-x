@@ -10,6 +10,13 @@ use std::process::ExitCode;
 pub(super) async fn run_tls(sub_m: &ArgMatches, style: Style) -> ExitCode {
     let insecure = sub_m.get_flag("insecure");
     let protocol = super::parse_tls_protocol(sub_m);
+    let expectation = match super::parse_tls_expectation(sub_m) {
+        Ok(expectation) => expectation,
+        Err(err) => return super::usage_error(err),
+    };
+    let expect = expectation.map(|expectation| {
+        Box::new(move |obs: &TlsObservation| expectation.violation(obs)) as super::ExpectCheck<TlsObservation>
+    });
     run_probe_flow(
         sub_m,
         ProbeFlowConfig {
@@ -19,7 +26,7 @@ pub(super) async fn run_tls(sub_m: &ArgMatches, style: Style) -> ExitCode {
             failed: |obs: &TlsObservation| !obs.success,
             fatal_failure: None,
             csv_render: Some(render_tls_csv),
-            expect: None, /* `--expect-*` is an HTTP response-shape assertion (`tls` has no status/body) */
+            expect,
             probe: move |host: String, dest: std::net::SocketAddr, timeout: std::time::Duration| async move {
                 let trust = if insecure {
                     ip_tls::TlsTrust::Insecure

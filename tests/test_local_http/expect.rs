@@ -132,6 +132,36 @@ fn http_cli_expect_tls_version_and_alpn_gate_exit_code() {
 }
 
 #[test]
+fn tls_cli_expect_tls_version_and_alpn_gate_exit_code() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let fixture = rt.block_on(FixtureServer::start());
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "tls", &["--expect-tls-version", "1.3", "--expect-alpn", "h2"]);
+    assert!(ok, "standalone TLS 1.3 + h2 expectations should pass: {stderr}");
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "tls", &["--expect-alpn", "http/1.1"]);
+    assert!(!ok, "wrong standalone TLS ALPN expectation must fail");
+    assert!(
+        stderr.contains("ALPN \"h2\" (expected \"http/1.1\")"),
+        "standalone TLS violation must show negotiated and expected ALPN: {stderr}"
+    );
+
+    let (ok, _, stderr) = run_http_probe(
+        &fixture,
+        "tls",
+        &["--expect-tls-version", "1.2", "--expect-tls-version", "1.3"],
+    );
+    assert!(!ok, "repeated --expect-tls-version must be rejected by clap");
+    assert!(
+        stderr.contains("--expect-tls-version") || stderr.contains("cannot be used multiple times"),
+        "repeated expectation option must explain the clap conflict: {stderr}"
+    );
+}
+
+#[test]
 fn http_cli_expect_composes_status_and_contains() {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

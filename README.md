@@ -167,7 +167,8 @@ ip-x route example.com --count 5
   lying beyond the snippet. Single-shot `http`, `http2`, and `http3` probes
   also accept repeatable `--expect-header NAME[=VALUE]` assertions with
   case-insensitive header names and exact value matching, plus
-  `--expect-tls-version 1.2|1.3` and `--expect-alpn PROTOCOL` checks.
+  `--expect-tls-version 1.2|1.3` and `--expect-alpn PROTOCOL` checks; the
+  standalone `tls` probe supports the same TLS version and ALPN assertions.
 - `route` is Linux-only, supports IPv4 and IPv6 targets, and requires
   root/CAP_NET_RAW for raw ICMP/ICMPv6 sockets (target port ignored). It resolves
   the target through the system resolver plus repeatable

@@ -58,6 +58,8 @@ pub(super) fn build_command() -> Command {
                 ipv6_arg(),
                 csv_arg(),
                 tls_version_arg(),
+                expect_tls_version_arg(),
+                expect_alpn_arg(),
             ],
         ))
         .subcommand(probe_command(
@@ -757,6 +759,56 @@ impl StatusSpec {
     }
 }
 
+fn check_tls_expectations(
+    expected_version: Option<&str>,
+    expected_alpn: Option<&str>,
+    actual_version: Option<&str>,
+    actual_alpn: Option<&str>,
+    reasons: &mut Vec<String>,
+) {
+    if let Some(expected) = expected_version {
+        match actual_version {
+            Some(actual) if actual.eq_ignore_ascii_case(expected) => {}
+            Some(actual) => reasons.push(format!("TLS version {actual} (expected {expected})")),
+            None => reasons.push(format!("no TLS handshake observed (expected TLS version {expected})")),
+        }
+    }
+    if let Some(expected) = expected_alpn {
+        match actual_alpn {
+            Some(actual) if actual == expected => {}
+            Some(actual) => reasons.push(format!("ALPN {actual:?} (expected {expected:?})")),
+            None => reasons.push(format!("no ALPN negotiated (expected {expected:?})")),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct TlsExpectation {
+    pub(super) tls_version: Option<String>,
+    pub(super) alpn: Option<String>,
+}
+
+impl TlsExpectation {
+    pub(super) fn violation(&self, obs: &ip_x::model::TlsObservation) -> Option<String> {
+        if !obs.success {
+            return Some(format!("{}: TLS probe failed to complete", obs.destination));
+        }
+        let mut reasons = Vec::new();
+        check_tls_expectations(
+            self.tls_version.as_deref(),
+            self.alpn.as_deref(),
+            obs.version.as_deref(),
+            obs.alpn.as_deref(),
+            &mut reasons,
+        );
+        if reasons.is_empty() {
+            None
+        } else {
+            Some(format!("{}: {}", obs.destination, reasons.join(", ")))
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Expectation {
     pub(super) status: Option<StatusSpec>,
@@ -811,20 +863,13 @@ impl Expectation {
                 reasons.push(reason);
             }
         }
-        if let Some(expected) = &self.tls_version {
-            match tls_version {
-                Some(actual) if actual.eq_ignore_ascii_case(expected) => {}
-                Some(actual) => reasons.push(format!("TLS version {actual} (expected {expected})")),
-                None => reasons.push(format!("no TLS handshake observed (expected TLS version {expected})")),
-            }
-        }
-        if let Some(expected) = &self.alpn {
-            match alpn {
-                Some(actual) if actual == expected => {}
-                Some(actual) => reasons.push(format!("ALPN {actual:?} (expected {expected:?})")),
-                None => reasons.push(format!("no ALPN negotiated (expected {expected:?})")),
-            }
-        }
+        check_tls_expectations(
+            self.tls_version.as_deref(),
+            self.alpn.as_deref(),
+            tls_version,
+            alpn,
+            &mut reasons,
+        );
         for (name, expected) in &self.headers {
             let values: Vec<&str> = headers
                 .iter()
@@ -877,6 +922,30 @@ pub(super) fn parse_expected_header(spec: &str) -> Result<(String, Option<String
     Ok((name.to_string(), value))
 }
 
+fn parse_tls_expectations(sub_m: &ArgMatches) -> Result<(Option<String>, Option<String>), String> {
+    let tls_version = match sub_m.try_get_one::<String>("expect-tls-version").ok().flatten() {
+        Some(spec) => Some(normalize_tls_version(spec)?),
+        None => None,
+    };
+    let alpn = match sub_m.try_get_one::<String>("expect-alpn").ok().flatten() {
+        Some(spec) if spec.is_empty() => {
+            return Err("--expect-alpn cannot be empty".into());
+        }
+        Some(spec) => Some(spec.clone()),
+        None => None,
+    };
+    Ok((tls_version, alpn))
+}
+
+pub(super) fn parse_tls_expectation(sub_m: &ArgMatches) -> Result<Option<TlsExpectation>, String> {
+    let (tls_version, alpn) = parse_tls_expectations(sub_m)?;
+    if tls_version.is_none() && alpn.is_none() {
+        Ok(None)
+    } else {
+        Ok(Some(TlsExpectation { tls_version, alpn }))
+    }
+}
+
 pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation>, String> {
     let status = match sub_m.try_get_one::<String>("expect-status").ok().flatten() {
         Some(spec) => Some(parse_status_spec(spec)?),
@@ -895,17 +964,7 @@ pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation
             .collect::<Result<Vec<_>, _>>()?,
         None => Vec::new(),
     };
-    let tls_version = match sub_m.try_get_one::<String>("expect-tls-version").ok().flatten() {
-        Some(spec) => Some(normalize_tls_version(spec)?),
-        None => None,
-    };
-    let alpn = match sub_m.try_get_one::<String>("expect-alpn").ok().flatten() {
-        Some(spec) if spec.is_empty() => {
-            return Err("--expect-alpn cannot be empty".into());
-        }
-        Some(spec) => Some(spec.clone()),
-        None => None,
-    };
+    let (tls_version, alpn) = parse_tls_expectations(sub_m)?;
     if status.is_none() && contains.is_none() && headers.is_empty() && tls_version.is_none() && alpn.is_none() {
         Ok(None)
     } else {

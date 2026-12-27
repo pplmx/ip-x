@@ -14,7 +14,7 @@ mod tls;
 
 use args::{
     ExpectCheck, Expectation, StatusSpec, ensure_json_csv_not_both, handle_completions, parse_args, parse_expectation,
-    parse_status_spec, parse_tls_protocol,
+    parse_status_spec, parse_tls_expectation, parse_tls_protocol,
 };
 use clap::ArgMatches;
 use ip_x::dns::DnsClient;

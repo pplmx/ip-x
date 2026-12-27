@@ -18,7 +18,7 @@ All notable changes are documented here. The format follows
   records, presentation formatting, CLI/report integration, and wire tests.
 - Added repeatable `--expect-header NAME[=VALUE]` assertions to `http`,
   `http2`, and `http3` probes with case-insensitive names and exact values.
-- Added `--expect-tls-version` and `--expect-alpn` assertions to `http`,
+- Added `--expect-tls-version` and `--expect-alpn` assertions to `tls`, `http`,
   `http2`, and `http3` probes.
 - Added `--server`, `--doh`, `--dot`, and `--insecure` target-resolution options
   to `route`, matching the probe and DNS resolver behavior.
