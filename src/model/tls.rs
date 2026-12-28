@@ -40,6 +40,14 @@ impl CertificateSummary {
     pub fn covers_hostname(&self, host: &str) -> bool {
         crate::cert::cert_covers_hostname(host, &self.sans, &self.ip_sans)
     }
+
+    /// Whole days until `notAfter`, or `None` when the date is unavailable or unparsable.
+    #[must_use]
+    pub fn days_until_expiry(&self) -> Option<i64> {
+        self.not_after_utc
+            .as_deref()
+            .and_then(crate::time::days_until_from_rfc3339)
+    }
 }
 
 /// A single TLS handshake observation for one destination.

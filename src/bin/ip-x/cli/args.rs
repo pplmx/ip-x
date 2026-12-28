@@ -60,6 +60,7 @@ pub(super) fn build_command() -> Command {
                 tls_version_arg(),
                 expect_tls_version_arg(),
                 expect_alpn_arg(),
+                expect_cert_min_days_arg(),
             ],
         ))
         .subcommand(probe_command(
@@ -81,6 +82,7 @@ pub(super) fn build_command() -> Command {
                 expect_header_arg(),
                 expect_tls_version_arg(),
                 expect_alpn_arg(),
+                expect_cert_min_days_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -127,6 +129,7 @@ pub(super) fn build_command() -> Command {
                 expect_header_arg(),
                 expect_tls_version_arg(),
                 expect_alpn_arg(),
+                expect_cert_min_days_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -151,6 +154,7 @@ pub(super) fn build_command() -> Command {
                 expect_header_arg(),
                 expect_tls_version_arg(),
                 expect_alpn_arg(),
+                expect_cert_min_days_arg(),
                 ipv4_arg(),
                 ipv6_arg(),
                 csv_arg(),
@@ -682,6 +686,13 @@ pub(super) fn expect_alpn_arg() -> Arg {
         .help("assert the negotiated TLS ALPN protocol")
 }
 
+pub(super) fn expect_cert_min_days_arg() -> Arg {
+    Arg::new("expect-cert-min-days")
+        .long("expect-cert-min-days")
+        .value_name("DAYS")
+        .help("assert the leaf certificate has at least DAYS of validity remaining")
+}
+
 pub(super) fn expect_contains_arg() -> Arg {
     Arg::new("expect-contains")
         .long("expect-contains")
@@ -766,6 +777,25 @@ impl StatusSpec {
     }
 }
 
+fn check_cert_min_days(
+    min_days: Option<u64>,
+    certificate: Option<&ip_x::model::CertificateSummary>,
+    reasons: &mut Vec<String>,
+) {
+    if let Some(min_days) = min_days {
+        let required = i64::try_from(min_days).unwrap_or(i64::MAX);
+        match certificate.and_then(ip_x::model::CertificateSummary::days_until_expiry) {
+            Some(actual) if actual >= required => {}
+            Some(actual) => reasons.push(format!(
+                "certificate expires in {actual} day(s) (expected at least {min_days})"
+            )),
+            None => reasons.push(format!(
+                "no certificate expiry observed (expected at least {min_days} day(s))"
+            )),
+        }
+    }
+}
+
 fn check_tls_expectations(
     expected_version: Option<&str>,
     expected_alpn: Option<&str>,
@@ -793,6 +823,7 @@ fn check_tls_expectations(
 pub(super) struct TlsExpectation {
     pub(super) tls_version: Option<String>,
     pub(super) alpn: Option<String>,
+    pub(super) cert_min_days: Option<u64>,
 }
 
 impl TlsExpectation {
@@ -808,6 +839,7 @@ impl TlsExpectation {
             obs.alpn.as_deref(),
             &mut reasons,
         );
+        check_cert_min_days(self.cert_min_days, obs.certificate.as_ref(), &mut reasons);
         if reasons.is_empty() {
             None
         } else {
@@ -823,6 +855,7 @@ pub(super) struct Expectation {
     pub(super) headers: Vec<(String, Option<String>)>,
     pub(super) tls_version: Option<String>,
     pub(super) alpn: Option<String>,
+    pub(super) cert_min_days: Option<u64>,
 }
 
 impl Expectation {
@@ -839,6 +872,7 @@ impl Expectation {
         headers: &[(String, String)],
         tls_version: Option<&str>,
         alpn: Option<&str>,
+        certificate: Option<&ip_x::model::CertificateSummary>,
     ) -> Option<String> {
         if failed {
             let reason = if local_io_failed {
@@ -877,6 +911,7 @@ impl Expectation {
             alpn,
             &mut reasons,
         );
+        check_cert_min_days(self.cert_min_days, certificate, &mut reasons);
         for (name, expected) in &self.headers {
             let values: Vec<&str> = headers
                 .iter()
@@ -929,7 +964,15 @@ pub(super) fn parse_expected_header(spec: &str) -> Result<(String, Option<String
     Ok((name.to_string(), value))
 }
 
-fn parse_tls_expectations(sub_m: &ArgMatches) -> Result<(Option<String>, Option<String>), String> {
+fn parse_min_days(spec: &str) -> Result<u64, String> {
+    spec.trim()
+        .parse::<u64>()
+        .map_err(|_| format!("invalid --expect-cert-min-days '{spec}': expected a non-negative integer"))
+}
+
+type ParsedTlsExpectations = (Option<String>, Option<String>, Option<u64>);
+
+fn parse_tls_expectations(sub_m: &ArgMatches) -> Result<ParsedTlsExpectations, String> {
     let tls_version = match sub_m.try_get_one::<String>("expect-tls-version").ok().flatten() {
         Some(spec) => Some(normalize_tls_version(spec)?),
         None => None,
@@ -941,15 +984,23 @@ fn parse_tls_expectations(sub_m: &ArgMatches) -> Result<(Option<String>, Option<
         Some(spec) => Some(spec.clone()),
         None => None,
     };
-    Ok((tls_version, alpn))
+    let cert_min_days = match sub_m.try_get_one::<String>("expect-cert-min-days").ok().flatten() {
+        Some(spec) => Some(parse_min_days(spec)?),
+        None => None,
+    };
+    Ok((tls_version, alpn, cert_min_days))
 }
 
 pub(super) fn parse_tls_expectation(sub_m: &ArgMatches) -> Result<Option<TlsExpectation>, String> {
-    let (tls_version, alpn) = parse_tls_expectations(sub_m)?;
-    if tls_version.is_none() && alpn.is_none() {
+    let (tls_version, alpn, cert_min_days) = parse_tls_expectations(sub_m)?;
+    if tls_version.is_none() && alpn.is_none() && cert_min_days.is_none() {
         Ok(None)
     } else {
-        Ok(Some(TlsExpectation { tls_version, alpn }))
+        Ok(Some(TlsExpectation {
+            tls_version,
+            alpn,
+            cert_min_days,
+        }))
     }
 }
 
@@ -971,8 +1022,14 @@ pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation
             .collect::<Result<Vec<_>, _>>()?,
         None => Vec::new(),
     };
-    let (tls_version, alpn) = parse_tls_expectations(sub_m)?;
-    if status.is_none() && contains.is_none() && headers.is_empty() && tls_version.is_none() && alpn.is_none() {
+    let (tls_version, alpn, cert_min_days) = parse_tls_expectations(sub_m)?;
+    if status.is_none()
+        && contains.is_none()
+        && headers.is_empty()
+        && tls_version.is_none()
+        && alpn.is_none()
+        && cert_min_days.is_none()
+    {
         Ok(None)
     } else {
         Ok(Some(Expectation {
@@ -981,6 +1038,7 @@ pub(super) fn parse_expectation(sub_m: &ArgMatches) -> Result<Option<Expectation
             headers,
             tls_version,
             alpn,
+            cert_min_days,
         }))
     }
 }

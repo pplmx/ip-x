@@ -169,6 +169,8 @@ ip-x route example.com --count 5
   case-insensitive header names and exact value matching, plus
   `--expect-tls-version 1.2|1.3` and `--expect-alpn PROTOCOL` checks; the
   standalone `tls` probe supports the same TLS version and ALPN assertions.
+  `--expect-cert-min-days DAYS` requires the leaf certificate to remain valid
+  for at least that many whole days.
 - `route` is Linux-only, supports IPv4 and IPv6 targets, and requires
   root/CAP_NET_RAW for raw ICMP/ICMPv6 sockets (target port ignored). It resolves
   the target through the system resolver plus repeatable

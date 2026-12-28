@@ -191,6 +191,7 @@ pub(super) fn expect_check(expectation: Option<super::Expectation>) -> Option<su
             &obs.headers,
             obs.tls.as_ref().and_then(|t| t.version.as_deref()),
             obs.tls.as_ref().and_then(|t| t.alpn.as_deref()),
+            obs.tls.as_ref().and_then(|t| t.certificate.as_ref()),
         )
     }) as super::ExpectCheck<HttpObservation>)
 }

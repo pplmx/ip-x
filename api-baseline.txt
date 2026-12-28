@@ -278,6 +278,7 @@ pub ip_x::model::tls::CertificateSummary::signature_algorithm: core::option::Opt
 pub ip_x::model::tls::CertificateSummary::subject: alloc::string::String
 impl ip_x::model::tls::CertificateSummary
 pub fn ip_x::model::tls::CertificateSummary::covers_hostname(&self, &str) -> bool
+pub fn ip_x::model::tls::CertificateSummary::days_until_expiry(&self) -> core::option::Option<i64>
 pub struct ip_x::model::tls::TlsObservation
 pub ip_x::model::tls::TlsObservation::alpn: core::option::Option<alloc::string::String>
 pub ip_x::model::tls::TlsObservation::certificate: core::option::Option<ip_x::model::tls::CertificateSummary>
@@ -433,6 +434,7 @@ pub ip_x::model::CertificateSummary::signature_algorithm: core::option::Option<a
 pub ip_x::model::CertificateSummary::subject: alloc::string::String
 impl ip_x::model::tls::CertificateSummary
 pub fn ip_x::model::tls::CertificateSummary::covers_hostname(&self, &str) -> bool
+pub fn ip_x::model::tls::CertificateSummary::days_until_expiry(&self) -> core::option::Option<i64>
 pub struct ip_x::model::Diagnosis
 pub ip_x::model::Diagnosis::category: ip_x::model::diagnosis::DiagnosticCategory
 pub ip_x::model::Diagnosis::confidence: ip_x::model::diagnosis::Confidence
@@ -797,6 +799,7 @@ pub ip_x::CertificateSummary::signature_algorithm: core::option::Option<alloc::s
 pub ip_x::CertificateSummary::subject: alloc::string::String
 impl ip_x::model::tls::CertificateSummary
 pub fn ip_x::model::tls::CertificateSummary::covers_hostname(&self, &str) -> bool
+pub fn ip_x::model::tls::CertificateSummary::days_until_expiry(&self) -> core::option::Option<i64>
 pub struct ip_x::Diagnosis
 pub ip_x::Diagnosis::category: ip_x::model::diagnosis::DiagnosticCategory
 pub ip_x::Diagnosis::confidence: ip_x::model::diagnosis::Confidence

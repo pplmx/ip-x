@@ -116,6 +116,9 @@ fn http_cli_expect_tls_version_and_alpn_gate_exit_code() {
         "violation must show negotiated and expected ALPN: {stderr}"
     );
 
+    let (ok, _, stderr) = run_http_probe(&fixture, "http2", &["--expect-cert-min-days", "1"]);
+    assert!(ok, "valid certificate expiry expectation should pass: {stderr}");
+
     let (ok, _, stderr) = run_http_probe(&fixture, "http2", &["--expect-tls-version", "1.2"]);
     assert!(!ok, "wrong TLS version expectation must fail the run");
     assert!(
@@ -147,6 +150,21 @@ fn tls_cli_expect_tls_version_and_alpn_gate_exit_code() {
     assert!(
         stderr.contains("ALPN \"h2\" (expected \"http/1.1\")"),
         "standalone TLS violation must show negotiated and expected ALPN: {stderr}"
+    );
+
+    let (ok, _, stderr) = run_http_probe(&fixture, "tls", &["--expect-cert-min-days", "1"]);
+    assert!(ok, "standalone TLS expiry expectation should pass: {stderr}");
+    let (ok, _, stderr) = run_http_probe(&fixture, "tls", &["--expect-cert-min-days", "999999999"]);
+    assert!(!ok, "unreachable expiry expectation must fail");
+    assert!(
+        stderr.contains("certificate expires in") && stderr.contains("expected at least 999999999"),
+        "expiry violation must report remaining days and threshold: {stderr}"
+    );
+    let (ok, _, stderr) = run_http_probe(&fixture, "tls", &["--expect-cert-min-days", "abc"]);
+    assert!(!ok, "malformed expiry days must fail at parse time");
+    assert!(
+        stderr.contains("invalid --expect-cert-min-days"),
+        "parse error must explain the accepted value: {stderr}"
     );
 
     let (ok, _, stderr) = run_http_probe(
